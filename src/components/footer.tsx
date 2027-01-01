@@ -52,7 +52,10 @@ export function Footer() {
   }
 
   return (
-    <footer id="kontak" className="w-full bg-surface-soft pt-16 md:pt-20 pb-10">
+    <footer
+      id="kontak"
+      className="snap-section w-full bg-surface-soft pt-16 md:pt-20 pb-10"
+    >
       <div className="mx-auto max-w-[1200px] px-5 md:px-8">
         <motion.h2
           initial={{ opacity: 0, y: 18 }}

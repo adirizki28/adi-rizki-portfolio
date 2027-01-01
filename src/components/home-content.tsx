@@ -37,7 +37,10 @@ export function HomeContent() {
   return (
     <main className="w-full overflow-x-clip">
       {/* 1. HERO — Centered Light Humanist */}
-      <section className="w-full pt-12 md:pt-16 pb-12 md:pb-16 text-center">
+      <section
+        id="hero"
+        className="snap-section w-full pt-12 md:pt-16 pb-12 md:pb-16 text-center"
+      >
         <div className="mx-auto max-w-[1200px] px-5 md:px-8">
           <motion.p
             initial={{ opacity: 0, y: 12 }}
@@ -169,7 +172,10 @@ export function HomeContent() {
       </section>
 
       {/* 2. INTRO (2-Col Split matching user's Figma edit), SKILLS & PROCESS */}
-      <section className="mx-auto max-w-[960px] px-5 md:px-8 py-14 md:py-20 space-y-14 md:space-y-16">
+      <section
+        id="pendekatan"
+        className="snap-section mx-auto max-w-[960px] px-5 md:px-8 py-14 md:py-20 space-y-14 md:space-y-16"
+      >
         <FadeInUp className="grid grid-cols-1 md:grid-cols-12 gap-6 md:gap-10 items-start">
           <h2 className="md:col-span-5 text-2xl sm:text-3xl md:text-[34px] font-bold leading-[1.2] tracking-tight text-ink">
             {locale === "id"
@@ -285,7 +291,7 @@ export function HomeContent() {
       </section>
 
       {/* 3. SELECTED WORKS — Sticky Stacking Cards on Soft Rounded Band #F7F7F5 */}
-      <section id="karya" className="w-full px-3 sm:px-6 md:px-8">
+      <section id="karya" className="snap-section w-full px-3 sm:px-6 md:px-8">
         <div className="mx-auto max-w-[1120px] rounded-[28px] md:rounded-[32px] bg-surface-soft px-5 sm:px-8 md:px-14 py-14 md:py-20">
           <FadeInUp className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-10 md:mb-12">
             <h2 className="text-2xl sm:text-3xl md:text-[34px] font-bold leading-[1.2] tracking-tight text-ink">
@@ -325,7 +331,7 @@ export function HomeContent() {
       {/* 4. PENGALAMAN (2-Col Split Cards matching user's Figma edit) */}
       <section
         id="pengalaman"
-        className="mx-auto max-w-[960px] px-5 md:px-8 py-16 md:py-20 space-y-6"
+        className="snap-section mx-auto max-w-[960px] px-5 md:px-8 py-16 md:py-20 space-y-6"
       >
         <FadeInUp>
           <h2 className="text-2xl md:text-[28px] font-bold text-ink">
@@ -366,7 +372,7 @@ export function HomeContent() {
       {/* 5. FAQ ACCORDION with smooth AnimatePresence height reveal */}
       <section
         id="faq"
-        className="mx-auto max-w-[960px] px-5 md:px-8 pt-2 pb-20 space-y-5"
+        className="snap-section mx-auto max-w-[960px] px-5 md:px-8 pt-2 pb-20 space-y-5"
       >
         <FadeInUp>
           <h2 className="text-2xl md:text-[26px] font-bold text-ink">

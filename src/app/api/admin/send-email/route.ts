@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import nodemailer from "nodemailer";
+import { Resend } from "resend";
 import fs from "node:fs";
 import path from "node:path";
 import {
@@ -33,11 +33,15 @@ export async function POST(req: Request) {
     const cvFileName = locale === "en" ? "CV_ATS_EN.pdf" : "CV_ATS_ID.pdf";
     const siteUrl =
       process.env.NEXT_PUBLIC_SITE_URL || "https://adirizki.com";
-    const smtpHost = process.env.SMTP_HOST;
-    const smtpPort = Number(process.env.SMTP_PORT || 465);
-    const smtpUser = process.env.SMTP_USER;
-    const smtpPass = process.env.SMTP_PASS;
-    const fromName = process.env.SMTP_FROM_NAME || "Adi Rizki Kurniawan";
+    const resendApiKey = process.env.RESEND_API_KEY;
+    const fromEmail =
+      process.env.RESEND_FROM_EMAIL ||
+      "Adi Rizki Kurniawan <halo@domainlu.com>";
+    const replyTo = process.env.RESEND_REPLY_TO || undefined;
+
+    // Extract plain email for signature display
+    const emailMatch = fromEmail.match(/<([^>]+)>/);
+    const senderEmail = emailMatch ? emailMatch[1] : fromEmail;
 
     const subject =
       subjectInput || buildApplicationSubject({ locale, role, company });
@@ -50,43 +54,46 @@ export async function POST(req: Request) {
       customMessage,
       siteUrl,
       cvFileName,
-      senderEmail: smtpUser || "halo@domainlu.com",
+      senderEmail,
     });
 
-    const isSmtpConfigured = Boolean(
-      smtpHost &&
-        smtpUser &&
-        smtpPass &&
-        !smtpPass.includes("your-hostinger-email-password")
+    const isResendConfigured = Boolean(
+      resendApiKey &&
+        resendApiKey.startsWith("re_") &&
+        !resendApiKey.includes("your_resend_api_key")
     );
 
-    if (isSmtpConfigured) {
-      const transporter = nodemailer.createTransport({
-        host: smtpHost,
-        port: smtpPort,
-        secure: smtpPort === 465,
-        auth: {
-          user: smtpUser,
-          pass: smtpPass,
-        },
-      });
+    if (isResendConfigured) {
+      const resend = new Resend(resendApiKey);
 
-      const attachments: Array<{ filename: string; path: string }> = [];
+      const attachments: Array<{ filename: string; content: Buffer }> = [];
       const cvPath = path.join(process.cwd(), "public", "cv", cvFileName);
       if (fs.existsSync(cvPath)) {
-        attachments.push({ filename: cvFileName, path: cvPath });
+        attachments.push({
+          filename: cvFileName,
+          content: fs.readFileSync(cvPath),
+        });
       }
 
-      await transporter.sendMail({
-        from: `"${fromName}" <${smtpUser}>`,
-        to,
+      const { error } = await resend.emails.send({
+        from: fromEmail,
+        to: [to],
+        replyTo,
         subject,
         html,
-        attachments,
+        attachments: attachments.length > 0 ? attachments : undefined,
       });
+
+      if (error) {
+        console.error("Resend API error:", error);
+        return NextResponse.json(
+          { error: error.message || "Gagal mengirim email via Resend." },
+          { status: 500 }
+        );
+      }
     }
 
-    // Log to Supabase if configured (graceful if auth/RLS blocks in anon mode)
+    // Log sent email in Supabase if configured
     const supabase = createServerSupabase();
     if (supabase) {
       await supabase.from("email_logs").insert([
@@ -101,14 +108,14 @@ export async function POST(req: Request) {
 
     return NextResponse.json({
       ok: true,
-      sentViaSmtp: isSmtpConfigured,
+      sentViaResend: isResendConfigured,
       cvFileName,
       subject,
     });
   } catch (err) {
     console.error("Send email error:", err);
     return NextResponse.json(
-      { error: "Gagal mengirim email. Cek kembali konfigurasi SMTP Hostinger." },
+      { error: "Gagal mengirim email. Cek kembali konfigurasi Resend." },
       { status: 500 }
     );
   }

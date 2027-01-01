@@ -96,14 +96,14 @@ export function EmailComposerModal({
       if (!res.ok) throw new Error(data.error || "Failed");
       setStatus("sent");
       setFeedback(
-        data.sentViaSmtp
-          ? `Email terkirim via SMTP Hostinger dengan lampiran ${data.cvFileName}!`
-          : `Mode Preview: Email & banner siap kirim (${data.cvFileName}). Isi SMTP_USER & SMTP_PASS di .env.local untuk kirim langsung.`
+        data.sentViaResend
+          ? `Email terkirim via Resend dengan lampiran ${data.cvFileName}!`
+          : `Mode Preview: Email & banner siap kirim (${data.cvFileName}). Isi RESEND_API_KEY & RESEND_FROM_EMAIL di .env.local untuk kirim langsung.`
       );
       onSent?.({ company, role, hrEmail: to, locale, selectedSlugs });
     } catch {
       setStatus("error");
-      setFeedback("Gagal mengirim email. Cek koneksi & konfigurasi SMTP Hostinger.");
+      setFeedback("Gagal mengirim email. Cek koneksi & konfigurasi Resend.");
     }
   }
 
@@ -132,7 +132,7 @@ export function EmailComposerModal({
                   Kirim Email Lamaran
                 </h2>
                 <p className="text-xs text-ink-subtle">
-                  SMTP Hostinger • Otomatis menyertakan banner, link porto &amp; CV ATS
+                  Resend API • Otomatis menyertakan banner, link porto &amp; CV ATS
                 </p>
               </div>
               <button

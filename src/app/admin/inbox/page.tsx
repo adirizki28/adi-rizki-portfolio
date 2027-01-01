@@ -205,7 +205,7 @@ export default function AdminInboxPage() {
                     className="inline-flex items-center gap-2 rounded-lg bg-ink px-4 py-2 text-xs font-semibold text-white hover:opacity-90 cursor-pointer"
                   >
                     <Send className="h-3.5 w-3.5" />
-                    Balas via Email (SMTP)
+                    Balas via Email (Resend)
                   </button>
                   <button
                     type="button"

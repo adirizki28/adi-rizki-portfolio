@@ -201,7 +201,7 @@ export function AdminShell({
             <Link
               href="/admin/settings"
               onClick={() => setMobileOpen(false)}
-              title={isCollapsed ? "Pengaturan SMTP" : undefined}
+              title={isCollapsed ? "Pengaturan Email" : undefined}
               className={cn(
                 "flex items-center gap-2.5 rounded-xl px-2.5 py-2 text-[13px] transition-colors whitespace-nowrap",
                 isCollapsed && "justify-center",
@@ -218,7 +218,7 @@ export function AdminShell({
                     : "text-ink-subtle"
                 )}
               />
-              {!isCollapsed && "Pengaturan SMTP"}
+              {!isCollapsed && "Pengaturan Email"}
             </Link>
             <Link
               href="/"

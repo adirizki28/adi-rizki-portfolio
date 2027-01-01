@@ -8,8 +8,7 @@ import { ToastBanner, type ToastMessage } from "@/components/admin/toast-banner"
 export default function AdminSettingsPage() {
   const [senderName, setSenderName] = useState("Adi Rizki Kurniawan");
   const [senderEmail, setSenderEmail] = useState("halo@domainlu.com");
-  const [smtpHost, setSmtpHost] = useState("smtp.hostinger.com");
-  const [smtpPort, setSmtpPort] = useState("465");
+  const [replyTo, setReplyTo] = useState("emailgmailkamu@gmail.com");
   const [previewLang, setPreviewLang] = useState<"id" | "en">("id");
   const [toast, setToast] = useState<ToastMessage | null>(null);
 
@@ -17,7 +16,7 @@ export default function AdminSettingsPage() {
     e.preventDefault();
     setToast({
       id: Date.now(),
-      text: "Preferensi pengirim disimpan. Pastikan password SMTP diisi di .env.local.",
+      text: "Preferensi pengirim disimpan. Pastikan RESEND_API_KEY diisi di .env.local.",
     });
   }
 
@@ -26,10 +25,10 @@ export default function AdminSettingsPage() {
       <div className="max-w-4xl space-y-6">
         <div className="border-b border-border-soft pb-4">
           <h1 className="text-xl font-bold text-ink">
-            Pengaturan SMTP Hostinger &amp; Profil Admin
+            Pengaturan Email Resend &amp; Profil Admin
           </h1>
           <p className="text-xs text-ink-subtle">
-            Konfigurasi email pengirim gratis dari Hostinger untuk mengirim lamaran CV ATS &amp; portofolio.
+            Kirim lamaran CV ATS &amp; portofolio gratis (3.000 email/bulan) pakai domain aktif lu lewat Resend.
           </p>
         </div>
 
@@ -37,28 +36,18 @@ export default function AdminSettingsPage() {
           <div className="rounded-xl border border-border-soft bg-white p-5 space-y-4">
             <div className="flex items-center gap-2.5 text-sm font-bold text-ink">
               <Server className="h-4 w-4 text-brand-orange" />
-              Server SMTP Hostinger
+              Konfigurasi Resend
             </div>
-            <div className="space-y-3">
-              <div className="space-y-1">
-                <label className="text-[11px] font-semibold text-ink-muted">SMTP Host</label>
-                <input
-                  value={smtpHost}
-                  onChange={(e) => setSmtpHost(e.target.value)}
-                  className="h-10 w-full rounded-lg border border-border-soft bg-surface-soft px-3 text-xs text-ink"
-                />
+            <div className="space-y-3 text-xs text-ink-muted">
+              <div className="rounded-lg bg-surface-soft p-3 space-y-1.5">
+                <p className="font-semibold text-ink">Variabel wajib di .env.local:</p>
+                <p><code className="text-brand-orange">RESEND_API_KEY</code>=re_...</p>
+                <p><code className="text-brand-orange">RESEND_FROM_EMAIL</code>=&quot;{senderName} &lt;{senderEmail}&gt;&quot;</p>
+                <p><code className="text-brand-orange">RESEND_REPLY_TO</code>={replyTo}</p>
               </div>
-              <div className="space-y-1">
-                <label className="text-[11px] font-semibold text-ink-muted">SMTP Port (SSL)</label>
-                <input
-                  value={smtpPort}
-                  onChange={(e) => setSmtpPort(e.target.value)}
-                  className="h-10 w-full rounded-lg border border-border-soft bg-surface-soft px-3 text-xs text-ink"
-                />
-              </div>
-              <p className="rounded-lg bg-surface-soft px-3 py-2 text-[11px] text-ink-muted">
-                Simpan <code className="font-semibold text-ink">SMTP_PASS</code> hanya di{" "}
-                <code className="font-semibold text-ink">.env.local</code> atau Environment Variables Hostinger.
+              <p>
+                Tambahkan DNS record dari <strong>resend.com</strong> ke{" "}
+                <strong>Hostinger hPanel → DNS Zone</strong> agar domain terverifikasi &amp; aman dari spam.
               </p>
             </div>
           </div>
@@ -66,7 +55,7 @@ export default function AdminSettingsPage() {
           <div className="rounded-xl border border-border-soft bg-white p-5 space-y-4">
             <div className="flex items-center gap-2.5 text-sm font-bold text-ink">
               <Mail className="h-4 w-4 text-brand-orange" />
-              Identitas Pengirim
+              Identitas Pengirim &amp; Reply-To
             </div>
             <div className="space-y-3">
               <div className="space-y-1">
@@ -78,11 +67,20 @@ export default function AdminSettingsPage() {
                 />
               </div>
               <div className="space-y-1">
-                <label className="text-[11px] font-semibold text-ink-muted">Email Domain Hostinger</label>
+                <label className="text-[11px] font-semibold text-ink-muted">Email Domain (Resend Verified)</label>
                 <input
                   type="email"
                   value={senderEmail}
                   onChange={(e) => setSenderEmail(e.target.value)}
+                  className="h-10 w-full rounded-lg border border-border-soft bg-surface-soft px-3 text-xs text-ink"
+                />
+              </div>
+              <div className="space-y-1">
+                <label className="text-[11px] font-semibold text-ink-muted">Reply-To (Balasan HRD masuk ke sini)</label>
+                <input
+                  type="email"
+                  value={replyTo}
+                  onChange={(e) => setReplyTo(e.target.value)}
                   className="h-10 w-full rounded-lg border border-border-soft bg-surface-soft px-3 text-xs text-ink"
                 />
               </div>
@@ -142,7 +140,7 @@ export default function AdminSettingsPage() {
 
           <div className="flex items-center gap-2 text-xs text-ink-muted">
             <ShieldCheck className="h-4 w-4 text-[#1E8458]" />
-            Keamanan: Kredensial SMTP tetap di server API Next.js, tidak pernah terekspos ke browser.
+            Keamanan: <code className="font-semibold text-ink">RESEND_API_KEY</code> hanya dipakai di server API Next.js, tidak pernah terekspos ke browser.
           </div>
         </div>
       </div>

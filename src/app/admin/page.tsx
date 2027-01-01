@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
 import {
   Kanban,
   Table2,
@@ -11,10 +11,14 @@ import {
   AlertCircle,
   Check,
   MoreVertical,
+  Send,
+  RotateCcw,
 } from "lucide-react";
-import { motion } from "framer-motion";
+import { motion, AnimatePresence } from "framer-motion";
 import { AdminShell } from "@/components/admin/admin-shell";
 import { EmailComposerModal } from "@/components/admin/email-composer-modal";
+import { ApplicationModal } from "@/components/admin/application-modal";
+import { ToastBanner, type ToastMessage } from "@/components/admin/toast-banner";
 import {
   initialApplications,
   type ApplicationStatus,
@@ -22,63 +26,30 @@ import {
 } from "@/data/admin-seed";
 import { cn } from "@/lib/utils";
 
+const STORAGE_KEY = "adi_admin_applications_v1";
+
 const COLUMNS: Array<{
   id: string;
   label: string;
   statuses: ApplicationStatus[];
+  defaultStatus: ApplicationStatus;
 }> = [
-  { id: "saved", label: "Saved", statuses: ["saved"] },
-  { id: "applied", label: "Applied / Sent", statuses: ["applied"] },
-  { id: "selection", label: "Interview / Test", statuses: ["interview", "test"] },
-  { id: "done", label: "Offer / Selesai", statuses: ["offer", "rejected"] },
+  { id: "saved", label: "Saved", statuses: ["saved"], defaultStatus: "saved" },
+  { id: "applied", label: "Applied / Sent", statuses: ["applied"], defaultStatus: "applied" },
+  { id: "selection", label: "Interview / Test", statuses: ["interview", "test"], defaultStatus: "interview" },
+  { id: "done", label: "Offer / Selesai", statuses: ["offer", "rejected"], defaultStatus: "offer" },
 ];
 
 const CARD_PALETTES: Record<
   ApplicationStatus,
   { bg: string; border: string; text: string; dot: string; emptyDot: string }
 > = {
-  saved: {
-    bg: "#EFF3FF",
-    border: "#DFE6FF",
-    text: "#274191",
-    dot: "#3454B4",
-    emptyDot: "#B5C3F0",
-  },
-  applied: {
-    bg: "#FFF5F0",
-    border: "#FFE0D2",
-    text: "#9A3F16",
-    dot: "#FF5A1F",
-    emptyDot: "#F5CEBE",
-  },
-  test: {
-    bg: "#FDF0F7",
-    border: "#F6D8E8",
-    text: "#8C2C61",
-    dot: "#AE3B7A",
-    emptyDot: "#EFC5DC",
-  },
-  interview: {
-    bg: "#EEF4FF",
-    border: "#D9E6FF",
-    text: "#224E8C",
-    dot: "#2D64B0",
-    emptyDot: "#BDD0F2",
-  },
-  offer: {
-    bg: "#ECF7FC",
-    border: "#D3ECF6",
-    text: "#14637D",
-    dot: "#1B7E9E",
-    emptyDot: "#B5DEEC",
-  },
-  rejected: {
-    bg: "#FFFFFF",
-    border: "#E6E4DF",
-    text: "#4A4945",
-    dot: "#8A8882",
-    emptyDot: "#DDDAD3",
-  },
+  saved: { bg: "#EFF3FF", border: "#DFE6FF", text: "#274191", dot: "#3454B4", emptyDot: "#B5C3F0" },
+  applied: { bg: "#FFF5F0", border: "#FFE0D2", text: "#9A3F16", dot: "#FF5A1F", emptyDot: "#F5CEBE" },
+  test: { bg: "#FDF0F7", border: "#F6D8E8", text: "#8C2C61", dot: "#AE3B7A", emptyDot: "#EFC5DC" },
+  interview: { bg: "#EEF4FF", border: "#D9E6FF", text: "#224E8C", dot: "#2D64B0", emptyDot: "#BDD0F2" },
+  offer: { bg: "#ECF7FC", border: "#D3ECF6", text: "#14637D", dot: "#1B7E9E", emptyDot: "#B5DEEC" },
+  rejected: { bg: "#FFFFFF", border: "#E6E4DF", text: "#4A4945", dot: "#8A8882", emptyDot: "#DDDAD3" },
 };
 
 function DotProgress({
@@ -116,31 +87,93 @@ function isFollowUpDue(app: JobApplication) {
 
 export default function AdminDashboardPage() {
   const [apps, setApps] = useState<JobApplication[]>(initialApplications);
+  const [hydrated, setHydrated] = useState(false);
   const [view, setView] = useState<"board" | "table">("board");
   const [statusFilter, setStatusFilter] = useState<"all" | ApplicationStatus>("all");
+  const [workTypeFilter, setWorkTypeFilter] = useState<string>("all");
+  const [cvFilter, setCvFilter] = useState<"all" | "id" | "en">("all");
+  const [followUpOnly, setFollowUpOnly] = useState(false);
+  const [showFilters, setShowFilters] = useState(false);
   const [search, setSearch] = useState("");
   const [composerOpen, setComposerOpen] = useState(false);
-  const [activeApp, setActiveApp] = useState<JobApplication | null>(null);
+  const [emailTarget, setEmailTarget] = useState<JobApplication | null>(null);
+  const [appModalOpen, setAppModalOpen] = useState(false);
+  const [appModalMode, setAppModalMode] = useState<"create" | "edit">("create");
+  const [editingApp, setEditingApp] = useState<JobApplication | null>(null);
+  const [toast, setToast] = useState<ToastMessage | null>(null);
+
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEY);
+      if (saved) setApps(JSON.parse(saved));
+    } catch {
+      // ignore storage errors
+    } finally {
+      setHydrated(true);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!hydrated) return;
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(apps));
+    } catch {
+      // ignore storage errors
+    }
+  }, [apps, hydrated]);
+
+  function notify(text: string, type: "success" | "error" = "success") {
+    setToast({ id: Date.now(), text, type });
+  }
 
   const filtered = useMemo(() => {
     return apps.filter((a) => {
       const matchSearch =
         !search.trim() ||
-        `${a.company} ${a.role} ${a.location}`
+        `${a.company} ${a.role} ${a.location} ${a.note}`
           .toLowerCase()
           .includes(search.toLowerCase());
       const matchStatus =
         view === "board" || statusFilter === "all" || a.status === statusFilter;
-      return matchSearch && matchStatus;
+      const matchWork = workTypeFilter === "all" || a.workType === workTypeFilter;
+      const matchCv = cvFilter === "all" || a.cvVersion === cvFilter;
+      const matchFollow = !followUpOnly || isFollowUpDue(a);
+      return matchSearch && matchStatus && matchWork && matchCv && matchFollow;
     });
-  }, [apps, search, statusFilter, view]);
+  }, [apps, search, statusFilter, view, workTypeFilter, cvFilter, followUpOnly]);
 
-  function openComposerFor(app: JobApplication | null) {
-    setActiveApp(app);
-    setComposerOpen(true);
+  const activeFilterCount =
+    (workTypeFilter !== "all" ? 1 : 0) +
+    (cvFilter !== "all" ? 1 : 0) +
+    (followUpOnly ? 1 : 0);
+
+  function resetFilters() {
+    setSearch("");
+    setStatusFilter("all");
+    setWorkTypeFilter("all");
+    setCvFilter("all");
+    setFollowUpOnly(false);
   }
 
-  function handleSent(payload: {
+  function handleSaveApp(saved: JobApplication) {
+    setApps((prev) => {
+      const exists = prev.some((a) => a.id === saved.id);
+      if (exists) return prev.map((a) => (a.id === saved.id ? saved : a));
+      return [saved, ...prev];
+    });
+    notify(
+      appModalMode === "create"
+        ? `Lamaran "${saved.company}" ditambahkan.`
+        : `Lamaran "${saved.company}" diperbarui.`
+    );
+  }
+
+  function handleDeleteApp(id: string) {
+    setApps((prev) => prev.filter((a) => a.id !== id));
+    notify("Lamaran berhasil dihapus.");
+  }
+
+  function handleSentEmail(payload: {
     company: string;
     role: string;
     hrEmail: string;
@@ -165,9 +198,9 @@ export default function AdminDashboardPage() {
                 highlightedSlugs: payload.selectedSlugs,
                 appliedAt: today,
                 note: "Terkirim via SMTP Hostinger",
-                progress: 60,
+                progress: Math.max(a.progress, 60),
                 msgCount: a.msgCount + 1,
-                tags: [`#smtp-sent`, `#CV_ATS_${payload.locale.toUpperCase()}`],
+                tags: ["#smtp-sent", `#CV_ATS_${payload.locale.toUpperCase()}`],
               }
             : a
         );
@@ -186,87 +219,176 @@ export default function AdminDashboardPage() {
         note: "Terkirim via SMTP Hostinger",
         progress: 60,
         appliedAt: today,
-        tags: [`#smtp-sent`, `#CV_ATS_${payload.locale.toUpperCase()}`],
+        tags: ["#smtp-sent", `#CV_ATS_${payload.locale.toUpperCase()}`],
         msgCount: 1,
         attachCount: 2,
       };
       return [created, ...prev];
     });
+    notify(`Email lamaran untuk ${payload.company} diproses & status jadi Applied.`);
   }
 
   return (
     <AdminShell searchQuery={search} onSearchChange={setSearch}>
       <div className="space-y-5">
-        {/* Toolbar matching Figma 06 */}
-        <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-border-soft bg-surface-soft px-4 sm:px-5 py-3">
-          <div className="flex items-center gap-4">
+        {/* Toolbar */}
+        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-border-soft pb-4">
+          <div className="flex flex-wrap items-center gap-4">
             <div>
-              <p className="text-sm font-bold text-ink">Januari</p>
-              <p className="text-[10px] text-ink-subtle">Jumat, 1 Jan 2027</p>
+              <h1 className="text-xl font-bold text-ink leading-tight">
+                Lamaran Kerja
+              </h1>
+              <p className="text-xs text-ink-subtle">
+                {apps.length} total lamaran •{" "}
+                {apps.filter((a) => isFollowUpDue(a)).length} perlu follow-up
+              </p>
             </div>
             <span className="h-7 w-px bg-border-soft hidden sm:block" />
-            <div className="inline-flex items-center gap-1 rounded-xl border border-border-soft bg-white p-1">
+            <div className="inline-flex items-center gap-1 rounded-lg border border-border-soft bg-surface-soft p-1">
               <button
                 type="button"
                 onClick={() => setView("board")}
                 className={cn(
-                  "inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer",
+                  "inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer",
                   view === "board"
-                    ? "bg-surface-soft text-ink"
+                    ? "bg-white text-ink shadow-2xs"
                     : "text-ink-subtle hover:text-ink"
                 )}
               >
-                <Kanban
-                  className={cn(
-                    "h-3.5 w-3.5",
-                    view === "board" && "text-brand-orange"
-                  )}
-                />
+                <Kanban className={cn("h-3.5 w-3.5", view === "board" && "text-brand-orange")} />
                 Board
               </button>
               <button
                 type="button"
                 onClick={() => setView("table")}
                 className={cn(
-                  "inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer",
+                  "inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer",
                   view === "table"
-                    ? "bg-surface-soft text-ink"
+                    ? "bg-white text-ink shadow-2xs"
                     : "text-ink-subtle hover:text-ink"
                 )}
               >
-                <Table2
-                  className={cn(
-                    "h-3.5 w-3.5",
-                    view === "table" && "text-brand-orange"
-                  )}
-                />
+                <Table2 className={cn("h-3.5 w-3.5", view === "table" && "text-brand-orange")} />
                 Tabel
               </button>
             </div>
           </div>
 
-          <div className="flex items-center gap-2.5">
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
-              onClick={() => setView(view === "board" ? "table" : "board")}
-              className="hidden sm:inline-flex items-center gap-1.5 rounded-xl border border-border-soft bg-white px-3.5 py-2 text-xs font-semibold text-ink hover:bg-surface-alt cursor-pointer"
+              onClick={() => setShowFilters((v) => !v)}
+              className={cn(
+                "inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-semibold transition-colors cursor-pointer",
+                showFilters || activeFilterCount > 0
+                  ? "border-brand-orange/30 bg-brand-orange-soft text-brand-orange"
+                  : "border-border-soft bg-white text-ink hover:bg-surface-soft"
+              )}
             >
               <SlidersHorizontal className="h-3.5 w-3.5" />
               Filter
+              {activeFilterCount > 0 && ` (${activeFilterCount})`}
             </button>
             <button
               type="button"
-              onClick={() => openComposerFor(null)}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-ink px-4 py-2 text-xs font-semibold text-white hover:opacity-90 cursor-pointer"
+              onClick={() => {
+                setEditingApp(null);
+                setAppModalMode("create");
+                setAppModalOpen(true);
+              }}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-border-soft bg-white px-3.5 py-2 text-xs font-semibold text-ink hover:bg-surface-soft cursor-pointer"
             >
               <Plus className="h-3.5 w-3.5" />
-              Kirim Lamaran
+              Tambah Lamaran
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setEmailTarget(null);
+                setComposerOpen(true);
+              }}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-ink px-4 py-2 text-xs font-semibold text-white hover:opacity-90 cursor-pointer"
+            >
+              <Send className="h-3.5 w-3.5" />
+              Kirim Email
             </button>
           </div>
         </div>
 
-        {view === "board" ? (
-          /* 4-Column Clean Pastel Kanban Board */
+        {/* Collapsible Filter Panel */}
+        <AnimatePresence>
+          {showFilters && (
+            <motion.div
+              initial={{ height: 0, opacity: 0 }}
+              animate={{ height: "auto", opacity: 1 }}
+              exit={{ height: 0, opacity: 0 }}
+              className="overflow-hidden"
+            >
+              <div className="flex flex-wrap items-center gap-4 rounded-xl border border-border-soft bg-surface-soft px-4 py-3 text-xs">
+                <div className="flex items-center gap-2">
+                  <span className="font-semibold text-ink-muted">Tipe:</span>
+                  <select
+                    value={workTypeFilter}
+                    onChange={(e) => setWorkTypeFilter(e.target.value)}
+                    className="h-8 rounded-lg border border-border-soft bg-white px-2.5 text-xs text-ink"
+                  >
+                    <option value="all">Semua</option>
+                    <option value="On-site">On-site</option>
+                    <option value="Hybrid">Hybrid</option>
+                    <option value="Remote Lokal">Remote Lokal</option>
+                    <option value="Remote Global">Remote Global</option>
+                  </select>
+                </div>
+                <div className="flex items-center gap-2">
+                  <span className="font-semibold text-ink-muted">CV ATS:</span>
+                  <select
+                    value={cvFilter}
+                    onChange={(e) => setCvFilter(e.target.value as "all" | "id" | "en")}
+                    className="h-8 rounded-lg border border-border-soft bg-white px-2.5 text-xs text-ink"
+                  >
+                    <option value="all">Semua</option>
+                    <option value="id">CV_ATS_ID.pdf</option>
+                    <option value="en">CV_ATS_EN.pdf</option>
+                  </select>
+                </div>
+                <label className="inline-flex items-center gap-2 cursor-pointer font-semibold text-ink-muted">
+                  <input
+                    type="checkbox"
+                    checked={followUpOnly}
+                    onChange={(e) => setFollowUpOnly(e.target.checked)}
+                    className="accent-[#FF5A1F]"
+                  />
+                  Hanya Perlu Follow-Up (&gt;7 hari)
+                </label>
+                <button
+                  type="button"
+                  onClick={resetFilters}
+                  className="ml-auto inline-flex items-center gap-1 font-semibold text-brand-orange hover:underline cursor-pointer"
+                >
+                  <RotateCcw className="h-3 w-3" />
+                  Reset
+                </button>
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+
+        {/* Empty State */}
+        {filtered.length === 0 ? (
+          <div className="rounded-xl border border-dashed border-border-soft bg-surface-soft/50 py-16 text-center space-y-3">
+            <p className="text-sm font-semibold text-ink">
+              Tidak ada lamaran yang cocok dengan filter ini.
+            </p>
+            <button
+              type="button"
+              onClick={resetFilters}
+              className="rounded-lg bg-ink px-4 py-2 text-xs font-semibold text-white cursor-pointer"
+            >
+              Reset Pencarian &amp; Filter
+            </button>
+          </div>
+        ) : view === "board" ? (
+          /* 4-Column Full-Width Kanban Board */
           <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4 items-start">
             {COLUMNS.map((col) => {
               const colApps = filtered.filter((a) =>
@@ -275,20 +397,22 @@ export default function AdminDashboardPage() {
               return (
                 <div
                   key={col.id}
-                  className="rounded-2xl border border-border-soft bg-surface-soft p-3 space-y-3"
+                  className="rounded-xl border border-border-soft bg-surface-soft p-3 space-y-3"
                 >
                   <div className="flex items-center justify-between px-1">
                     <div className="flex items-center gap-2">
-                      <h2 className="text-[13px] font-bold text-ink">
-                        {col.label}
-                      </h2>
-                      <span className="text-[11px] font-semibold text-ink-subtle tabular-nums">
+                      <h2 className="text-[13px] font-bold text-ink">{col.label}</h2>
+                      <span className="rounded-md bg-white px-1.5 py-0.5 text-[10px] font-semibold text-ink-subtle border border-border-soft tabular-nums">
                         {colApps.length}
                       </span>
                     </div>
                     <button
                       type="button"
-                      onClick={() => openComposerFor(null)}
+                      onClick={() => {
+                        setEditingApp(null);
+                        setAppModalMode("create");
+                        setAppModalOpen(true);
+                      }}
                       className="text-ink-subtle hover:text-ink cursor-pointer"
                       aria-label={`Add to ${col.label}`}
                     >
@@ -296,7 +420,7 @@ export default function AdminDashboardPage() {
                     </button>
                   </div>
 
-                  <div className="space-y-3">
+                  <div className="space-y-2.5">
                     {colApps.map((app) => {
                       const pal = CARD_PALETTES[app.status];
                       const due = isFollowUpDue(app);
@@ -305,8 +429,12 @@ export default function AdminDashboardPage() {
                           key={app.id}
                           whileHover={{ y: -2 }}
                           transition={{ type: "spring", stiffness: 400, damping: 28 }}
-                          onClick={() => openComposerFor(app)}
-                          className="rounded-2xl border p-3.5 space-y-2.5 cursor-pointer transition-shadow hover:shadow-sm"
+                          onClick={() => {
+                            setEditingApp(app);
+                            setAppModalMode("edit");
+                            setAppModalOpen(true);
+                          }}
+                          className="rounded-xl border p-3.5 space-y-2.5 cursor-pointer transition-shadow hover:shadow-sm"
                           style={{
                             backgroundColor: pal.bg,
                             borderColor: pal.border,
@@ -317,23 +445,17 @@ export default function AdminDashboardPage() {
                               {app.tags.map((tg) => (
                                 <span
                                   key={tg}
-                                  className="rounded-md bg-white/85 px-2 py-0.5 text-[9.5px] font-semibold"
+                                  className="rounded bg-white/85 px-1.5 py-0.5 text-[9.5px] font-semibold"
                                   style={{ color: pal.text }}
                                 >
                                   {tg}
                                 </span>
                               ))}
                             </div>
-                            <MoreVertical
-                              className="h-3.5 w-3.5 shrink-0 opacity-70"
-                              style={{ color: pal.text }}
-                            />
+                            <MoreVertical className="h-3.5 w-3.5 shrink-0 opacity-70" style={{ color: pal.text }} />
                           </div>
 
-                          <h3
-                            className="text-[13px] font-bold leading-snug"
-                            style={{ color: pal.text }}
-                          >
+                          <h3 className="text-[13px] font-bold leading-snug" style={{ color: pal.text }}>
                             {app.company} — {app.role}
                           </h3>
 
@@ -343,24 +465,16 @@ export default function AdminDashboardPage() {
                                 <li
                                   key={item.label}
                                   className="flex items-center gap-2 text-[10.5px] font-medium"
-                                  style={{
-                                    color: item.done ? pal.text : "#6b6a6e",
-                                  }}
+                                  style={{ color: item.done ? pal.text : "#6b6a6e" }}
                                 >
                                   <span
                                     className="flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-full"
                                     style={{
-                                      backgroundColor: item.done
-                                        ? pal.dot
-                                        : "rgba(255,255,255,0.8)",
-                                      border: item.done
-                                        ? "none"
-                                        : `1px solid ${pal.emptyDot}`,
+                                      backgroundColor: item.done ? pal.dot : "rgba(255,255,255,0.8)",
+                                      border: item.done ? "none" : `1px solid ${pal.emptyDot}`,
                                     }}
                                   >
-                                    {item.done && (
-                                      <Check className="h-2 w-2 text-white" />
-                                    )}
+                                    {item.done && <Check className="h-2 w-2 text-white" />}
                                   </span>
                                   {item.label}
                                 </li>
@@ -369,58 +483,38 @@ export default function AdminDashboardPage() {
                           )}
 
                           {due && (
-                            <div className="flex items-center gap-1.5 rounded-lg bg-white/80 px-2.5 py-1.5 text-[10px] font-semibold text-[#D94814]">
+                            <div className="flex items-center gap-1.5 rounded-lg bg-white/85 px-2.5 py-1.5 text-[10px] font-semibold text-[#D94814]">
                               <AlertCircle className="h-3 w-3 shrink-0" />
                               {app.note}
                             </div>
                           )}
 
                           {!due && app.note && (
-                            <p className="text-[10.5px] text-ink-muted">
-                              {app.note}
-                            </p>
+                            <p className="text-[10.5px] text-ink-muted">{app.note}</p>
                           )}
 
                           {app.progress < 100 && (
                             <div className="space-y-1 pt-0.5">
                               <div className="flex items-center justify-between text-[9.5px]">
-                                <span className="text-ink-subtle font-medium">
-                                  Progress
-                                </span>
-                                <span
-                                  className="font-bold tabular-nums"
-                                  style={{ color: pal.text }}
-                                >
+                                <span className="text-ink-subtle font-medium">Progress</span>
+                                <span className="font-bold tabular-nums" style={{ color: pal.text }}>
                                   {app.progress}%
                                 </span>
                               </div>
-                              <DotProgress
-                                progress={app.progress}
-                                activeColor={pal.dot}
-                                emptyColor={pal.emptyDot}
-                              />
+                              <DotProgress progress={app.progress} activeColor={pal.dot} emptyColor={pal.emptyDot} />
                             </div>
                           )}
 
                           <div className="flex items-center justify-between pt-1">
-                            <span
-                              className="rounded-full bg-white/85 px-2 py-0.5 text-[8.5px] font-bold"
-                              style={{ color: pal.text }}
-                            >
+                            <span className="rounded-full bg-white/85 px-2 py-0.5 text-[8.5px] font-bold" style={{ color: pal.text }}>
                               AR
                             </span>
                             <div className="flex items-center gap-1.5">
-                              <span
-                                className="inline-flex items-center gap-1 rounded-md bg-white/85 px-1.5 py-0.5 text-[9.5px] font-semibold"
-                                style={{ color: pal.text }}
-                              >
+                              <span className="inline-flex items-center gap-1 rounded bg-white/85 px-1.5 py-0.5 text-[9.5px] font-semibold" style={{ color: pal.text }}>
                                 <Mail className="h-2.5 w-2.5" />
                                 {app.msgCount}
                               </span>
-                              <span
-                                className="inline-flex items-center gap-1 rounded-md bg-white/85 px-1.5 py-0.5 text-[9.5px] font-semibold"
-                                style={{ color: pal.text }}
-                              >
+                              <span className="inline-flex items-center gap-1 rounded bg-white/85 px-1.5 py-0.5 text-[9.5px] font-semibold" style={{ color: pal.text }}>
                                 <Paperclip className="h-2.5 w-2.5" />
                                 {app.attachCount}
                               </span>
@@ -435,9 +529,9 @@ export default function AdminDashboardPage() {
             })}
           </div>
         ) : (
-          /* Clean Table View */
+          /* Clean Full-Width Table View */
           <div className="space-y-4">
-            <div className="flex flex-wrap gap-2">
+            <div className="flex flex-wrap gap-1.5">
               {(["all", "saved", "applied", "test", "interview", "offer", "rejected"] as const).map(
                 (st) => (
                   <button
@@ -445,7 +539,7 @@ export default function AdminDashboardPage() {
                     type="button"
                     onClick={() => setStatusFilter(st)}
                     className={cn(
-                      "rounded-full border px-3.5 py-1.5 text-xs font-semibold capitalize transition-colors cursor-pointer",
+                      "rounded-full border px-3 py-1 text-xs font-semibold capitalize transition-colors cursor-pointer",
                       statusFilter === st
                         ? "border-ink bg-ink text-white"
                         : "border-border-soft bg-white text-ink-muted hover:text-ink"
@@ -457,8 +551,8 @@ export default function AdminDashboardPage() {
               )}
             </div>
 
-            <div className="overflow-x-auto rounded-2xl border border-border-soft bg-white">
-              <table className="w-full min-w-[760px] text-left text-xs">
+            <div className="overflow-x-auto rounded-xl border border-border-soft bg-white">
+              <table className="w-full min-w-[780px] text-left text-xs">
                 <thead className="bg-surface-soft text-[10px] font-bold uppercase tracking-wider text-ink-subtle border-b border-border-soft">
                   <tr>
                     <th className="px-5 py-3.5">Perusahaan &amp; Posisi</th>
@@ -475,36 +569,47 @@ export default function AdminDashboardPage() {
                     const due = isFollowUpDue(app);
                     return (
                       <tr key={app.id} className="hover:bg-surface-soft/50 transition-colors">
-                        <td className="px-5 py-4">
+                        <td className="px-5 py-3.5">
                           <p className="font-semibold text-ink">{app.company}</p>
                           <p className="text-[11px] text-ink-subtle">{app.role}</p>
                         </td>
-                        <td className="px-4 py-4 text-ink-muted">{app.workType}</td>
-                        <td className="px-4 py-4 font-medium text-ink">
+                        <td className="px-4 py-3.5 text-ink-muted">{app.workType}</td>
+                        <td className="px-4 py-3.5 font-medium text-ink">
                           {app.cvVersion === "en" ? "CV_ATS_EN.pdf" : "CV_ATS_ID.pdf"}
                         </td>
-                        <td className="px-4 py-4 text-ink-muted">
+                        <td className="px-4 py-3.5 text-ink-muted">
                           {app.appliedAt || "Belum dikirim"}
                         </td>
-                        <td className="px-4 py-4">
+                        <td className="px-4 py-3.5">
                           <span
                             className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[10.5px] font-semibold capitalize"
-                            style={{
-                              backgroundColor: pal.bg,
-                              color: pal.text,
-                            }}
+                            style={{ backgroundColor: pal.bg, color: pal.text }}
                           >
                             {due && <AlertCircle className="h-3 w-3" />}
                             {due ? "Follow-Up" : app.status}
                           </span>
                         </td>
-                        <td className="px-5 py-4 text-right">
+                        <td className="px-5 py-3.5 text-right space-x-3">
                           <button
                             type="button"
-                            onClick={() => openComposerFor(app)}
+                            onClick={() => {
+                              setEditingApp(app);
+                              setAppModalMode("edit");
+                              setAppModalOpen(true);
+                            }}
+                            className="font-semibold text-ink-muted hover:text-ink cursor-pointer"
+                          >
+                            Edit
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEmailTarget(app);
+                              setComposerOpen(true);
+                            }}
                             className="font-semibold text-brand-orange hover:underline cursor-pointer"
                           >
-                            {app.status === "saved" ? "Kirim Email" : due ? "Follow-Up" : "Detail"}
+                            {due ? "Follow-Up" : "Email"}
                           </button>
                         </td>
                       </tr>
@@ -517,12 +622,27 @@ export default function AdminDashboardPage() {
         )}
       </div>
 
+      <ApplicationModal
+        open={appModalOpen}
+        mode={appModalMode}
+        application={editingApp}
+        onClose={() => setAppModalOpen(false)}
+        onSave={handleSaveApp}
+        onDelete={handleDeleteApp}
+        onOpenEmail={(app) => {
+          setEmailTarget(app);
+          setComposerOpen(true);
+        }}
+      />
+
       <EmailComposerModal
         open={composerOpen}
         onClose={() => setComposerOpen(false)}
-        initialApp={activeApp}
-        onSent={handleSent}
+        initialApp={emailTarget}
+        onSent={handleSentEmail}
       />
+
+      <ToastBanner toast={toast} onClose={() => setToast(null)} />
     </AdminShell>
   );
 }

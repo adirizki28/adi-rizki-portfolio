@@ -31,8 +31,9 @@ export async function POST(req: Request) {
     }
 
     const cvFileName = locale === "en" ? "CV_ATS_EN.pdf" : "CV_ATS_ID.pdf";
-    const siteUrl =
-      process.env.NEXT_PUBLIC_SITE_URL || "https://adirizki.com";
+    const siteUrl = (
+      process.env.NEXT_PUBLIC_SITE_URL || "https://adirizki.com"
+    ).replace(/\/+$/, "");
     const resendApiKey = process.env.RESEND_API_KEY;
     const fromEmail =
       process.env.RESEND_FROM_EMAIL ||

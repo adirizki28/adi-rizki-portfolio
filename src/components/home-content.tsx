@@ -99,60 +99,112 @@ export function HomeContent({
           </motion.div>
         </div>
 
-        {/* Continuous Gliding Hero Preview Marquee ("animasi kayak melaju") */}
+        {/* Hero Preview Cards — centered row if < 4 projects, looping marquee if >= 4 */}
         {heroProjects.length > 0 && (
           <motion.div
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.6, delay: 0.24, ease: EASE_HUMANIST }}
-            className="marquee-container relative mt-12 md:mt-14 w-full overflow-hidden py-2"
+            className={cn(
+              "relative mt-12 md:mt-14 w-full py-2",
+              heroProjects.length >= 4
+                ? "marquee-container overflow-hidden"
+                : "mx-auto max-w-[1040px] px-5 md:px-8"
+            )}
           >
-            {/* Edge fade gradients */}
-            <div className="pointer-events-none absolute inset-y-0 left-0 z-10 w-10 sm:w-24 bg-gradient-to-r from-white to-transparent" />
-            <div className="pointer-events-none absolute inset-y-0 right-0 z-10 w-10 sm:w-24 bg-gradient-to-l from-white to-transparent" />
+            {heroProjects.length >= 4 ? (
+              <>
+                {/* Edge fade gradients */}
+                <div className="pointer-events-none absolute inset-y-0 left-0 z-10 w-10 sm:w-24 bg-gradient-to-r from-white to-transparent" />
+                <div className="pointer-events-none absolute inset-y-0 right-0 z-10 w-10 sm:w-24 bg-gradient-to-l from-white to-transparent" />
 
-            <div className="marquee-track gap-4 md:gap-5 pr-4 md:pr-5">
-              {[...heroProjects, ...heroProjects].map((project, i) => (
-                <Link
-                  key={`${project.slug}-${i}`}
-                  href={`/projects/${project.slug}`}
-                  className="group block relative w-[250px] sm:w-[280px] md:w-[300px] shrink-0 overflow-hidden rounded-2xl border p-2 text-left transition-all duration-300 hover:-translate-y-1.5 hover:shadow-lg"
-                  style={{
-                    backgroundColor: project.thumbBg,
-                    borderColor: project.thumbBorder,
-                  }}
-                >
-                  <div className="relative aspect-[4/3] w-full overflow-hidden rounded-xl bg-white/70">
-                    {project.image ? (
-                      <Image
-                        src={project.image}
-                        alt={project.title[locale]}
-                        fill
-                        className="object-cover object-center transition-transform duration-500 ease-out group-hover:scale-105"
-                      />
-                    ) : (
-                      <div className="flex h-full w-full flex-col items-center justify-center p-3 text-center">
-                        <span
-                          className="text-[11px] font-bold uppercase tracking-wider"
-                          style={{ color: project.thumbText }}
-                        >
+                <div className="marquee-track gap-4 md:gap-5 pr-4 md:pr-5">
+                  {[...heroProjects, ...heroProjects].map((project, i) => (
+                    <Link
+                      key={`${project.slug}-${i}`}
+                      href={`/projects/${project.slug}`}
+                      className="group block relative w-[250px] sm:w-[280px] md:w-[300px] shrink-0 overflow-hidden rounded-2xl border p-2 text-left transition-all duration-300 hover:-translate-y-1.5 hover:shadow-lg"
+                      style={{
+                        backgroundColor: project.thumbBg,
+                        borderColor: project.thumbBorder,
+                      }}
+                    >
+                      <div className="relative aspect-[4/3] w-full overflow-hidden rounded-xl bg-white/70">
+                        {project.image ? (
+                          <Image
+                            src={project.image}
+                            alt={project.title[locale]}
+                            fill
+                            className="object-cover object-center transition-transform duration-500 ease-out group-hover:scale-105"
+                          />
+                        ) : (
+                          <div className="flex h-full w-full flex-col items-center justify-center p-3 text-center">
+                            <span
+                              className="text-[11px] font-bold uppercase tracking-wider"
+                              style={{ color: project.thumbText }}
+                            >
+                              {project.title[locale]}
+                            </span>
+                            <span className="mt-1 text-[10px] text-ink-subtle">
+                              {project.client}
+                            </span>
+                          </div>
+                        )}
+                      </div>
+                      <div className="px-1.5 pt-2.5 pb-1 flex items-center justify-between gap-2">
+                        <span className="truncate text-xs font-semibold text-ink">
                           {project.title[locale]}
                         </span>
-                        <span className="mt-1 text-[10px] text-ink-subtle">
-                          {project.client}
-                        </span>
+                        <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-ink-subtle transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-brand-orange" />
                       </div>
-                    )}
-                  </div>
-                  <div className="px-1.5 pt-2.5 pb-1 flex items-center justify-between gap-2">
-                    <span className="truncate text-xs font-semibold text-ink">
-                      {project.title[locale]}
-                    </span>
-                    <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-ink-subtle transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-brand-orange" />
-                  </div>
-                </Link>
-              ))}
-            </div>
+                    </Link>
+                  ))}
+                </div>
+              </>
+            ) : (
+              <div className="flex flex-wrap items-stretch justify-center gap-4 md:gap-5">
+                {heroProjects.map((project) => (
+                  <Link
+                    key={project.slug}
+                    href={`/projects/${project.slug}`}
+                    className="group block relative w-full max-w-[320px] sm:w-[290px] md:w-[300px] overflow-hidden rounded-2xl border p-2 text-left transition-all duration-300 hover:-translate-y-1.5 hover:shadow-lg"
+                    style={{
+                      backgroundColor: project.thumbBg,
+                      borderColor: project.thumbBorder,
+                    }}
+                  >
+                    <div className="relative aspect-[4/3] w-full overflow-hidden rounded-xl bg-white/70">
+                      {project.image ? (
+                        <Image
+                          src={project.image}
+                          alt={project.title[locale]}
+                          fill
+                          className="object-cover object-center transition-transform duration-500 ease-out group-hover:scale-105"
+                        />
+                      ) : (
+                        <div className="flex h-full w-full flex-col items-center justify-center p-3 text-center">
+                          <span
+                            className="text-[11px] font-bold uppercase tracking-wider"
+                            style={{ color: project.thumbText }}
+                          >
+                            {project.title[locale]}
+                          </span>
+                          <span className="mt-1 text-[10px] text-ink-subtle">
+                            {project.client}
+                          </span>
+                        </div>
+                      )}
+                    </div>
+                    <div className="px-1.5 pt-2.5 pb-1 flex items-center justify-between gap-2">
+                      <span className="truncate text-xs font-semibold text-ink">
+                        {project.title[locale]}
+                      </span>
+                      <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-ink-subtle transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-brand-orange" />
+                    </div>
+                  </Link>
+                ))}
+              </div>
+            )}
           </motion.div>
         )}
 

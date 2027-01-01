@@ -33,6 +33,15 @@ interface CmsProject {
   category_id: string;
   category_en: string;
   summary_id: string;
+  client_name: string;
+  duration_id: string;
+  responsibilities_id: string;
+  tools: string[];
+  about_id: string;
+  challenge_id: string;
+  process_id: string;
+  result_id: string;
+  quote_id: string;
   accent_bg: string;
   thumbnail_url: string | null;
   featured: boolean;
@@ -90,6 +99,18 @@ function AdminPortfolioInner() {
   const [fThumbUrl, setFThumbUrl] = useState("");
   const [uploadingThumb, setUploadingThumb] = useState(false);
 
+  // Case study detail fields for Projects modal
+  const [projectModalTab, setProjectModalTab] = useState<"basic" | "detail">("basic");
+  const [fClient, setFClient] = useState("");
+  const [fDuration, setFDuration] = useState("");
+  const [fResp, setFResp] = useState("");
+  const [fTools, setFTools] = useState("Figma, Variables, Auto-Layout, Components");
+  const [fAbout, setFAbout] = useState("");
+  const [fChallenge, setFChallenge] = useState("");
+  const [fProcess, setFProcess] = useState("");
+  const [fResult, setFResult] = useState("");
+  const [fQuote, setFQuote] = useState("");
+
   const closeModal = useCallback(() => setModalOpen(false), []);
   const modalRef = useModalLock(modalOpen, closeModal);
 
@@ -145,11 +166,21 @@ function AdminPortfolioInner() {
 
   function openAddModal() {
     setEditingId(null);
+    setProjectModalTab("basic");
     setFTitle("");
     setFSub("");
     setFExtra("");
     setFBody("");
     setFThumbUrl("");
+    setFClient("");
+    setFDuration("");
+    setFResp("");
+    setFTools("Figma, Variables, Auto-Layout, Components");
+    setFAbout("");
+    setFChallenge("");
+    setFProcess("");
+    setFResult("");
+    setFQuote("");
     setModalOpen(true);
   }
 
@@ -220,42 +251,53 @@ function AdminPortfolioInner() {
 
     if (tab === "projects") {
       const thumbValue = fThumbUrl.trim() || null;
+      const parsedTools = fTools
+        .split(",")
+        .map((t) => t.trim())
+        .filter(Boolean);
+      const payload = {
+        client_name: fClient.trim() || fTitle.trim(),
+        title_id: fTitle,
+        title_en: fTitle,
+        category_id: fSub || "UI/UX Design",
+        category_en: fSub || "UI/UX Design",
+        summary_id: fBody,
+        summary_en: fBody,
+        duration_id: fDuration.trim() || "-",
+        duration_en: fDuration.trim() || "-",
+        responsibilities_id: fResp.trim(),
+        responsibilities_en: fResp.trim(),
+        tools: parsedTools.length > 0 ? parsedTools : ["Figma"],
+        about_id: fAbout.trim() || fBody,
+        about_en: fAbout.trim() || fBody,
+        challenge_id: fChallenge.trim() || "-",
+        challenge_en: fChallenge.trim() || "-",
+        process_id: fProcess.trim() || "-",
+        process_en: fProcess.trim() || "-",
+        result_id: fResult.trim() || "-",
+        result_en: fResult.trim() || "-",
+        quote_id: fQuote.trim(),
+        quote_en: fQuote.trim(),
+        thumbnail_url: thumbValue,
+      };
+
       if (editingId) {
         const { error } = await supabase
           .from("projects")
-          .update({
-            title_id: fTitle,
-            title_en: fTitle,
-            category_id: fSub,
-            category_en: fSub,
-            summary_id: fBody,
-            summary_en: fBody,
-            thumbnail_url: thumbValue,
-          })
+          .update(payload)
           .eq("id", editingId);
         if (error) return notify(error.message, "error");
         notify(`Proyek "${fTitle}" diperbarui.`);
       } else {
-        const slug = fTitle.toLowerCase().replace(/[^a-z0-9]+/g, "-") || `proj-${Date.now()}`;
+        const slug =
+          fTitle
+            .toLowerCase()
+            .replace(/[^a-z0-9]+/g, "-")
+            .replace(/^-|-$/g, "") || `proj-${Date.now()}`;
         const { error } = await supabase.from("projects").insert([
           {
             slug,
-            client_name: fTitle,
-            title_id: fTitle,
-            title_en: fTitle,
-            category_id: fSub || "UI/UX Design",
-            category_en: fSub || "UI/UX Design",
-            summary_id: fBody,
-            summary_en: fBody,
-            about_id: fBody,
-            about_en: fBody,
-            challenge_id: "-",
-            challenge_en: "-",
-            process_id: "-",
-            process_en: "-",
-            result_id: "-",
-            result_en: "-",
-            thumbnail_url: thumbValue,
+            ...payload,
             featured: false,
             published: true,
           },
@@ -439,14 +481,38 @@ function AdminPortfolioInner() {
                     >
                       {p.published ? "Published" : "Draft"}
                     </button>
+                    <a
+                      href={`/projects/${p.slug}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1 rounded-lg border border-border-soft bg-white px-2.5 py-1 text-[11px] font-medium text-ink-muted hover:text-ink hover:bg-surface-soft"
+                      title="Lihat halaman detail studi kasus"
+                    >
+                      <ExternalLink className="h-3 w-3" />
+                      Lihat
+                    </a>
                     <button
                       type="button"
                       onClick={() => {
                         setEditingId(p.id);
+                        setProjectModalTab("basic");
                         setFTitle(p.title_id);
                         setFSub(p.category_id);
                         setFBody(p.summary_id || "");
                         setFThumbUrl(p.thumbnail_url || "");
+                        setFClient(p.client_name || "");
+                        setFDuration(p.duration_id === "-" ? "" : p.duration_id || "");
+                        setFResp(p.responsibilities_id || "");
+                        setFTools(
+                          Array.isArray(p.tools) && p.tools.length > 0
+                            ? p.tools.join(", ")
+                            : "Figma, Variables, Auto-Layout, Components"
+                        );
+                        setFAbout(p.about_id || "");
+                        setFChallenge(p.challenge_id === "-" ? "" : p.challenge_id || "");
+                        setFProcess(p.process_id === "-" ? "" : p.process_id || "");
+                        setFResult(p.result_id === "-" ? "" : p.result_id || "");
+                        setFQuote(p.quote_id || "");
                         setModalOpen(true);
                       }}
                       className="inline-flex items-center gap-1 rounded-lg border border-border-soft bg-white px-2.5 py-1 text-[11px] font-medium text-ink hover:bg-surface-soft cursor-pointer"
@@ -660,95 +726,278 @@ function AdminPortfolioInner() {
               </div>
 
               <form onSubmit={handleSaveModal} className="mt-4 space-y-3.5">
-                <div className="space-y-1">
-                  <label className="text-[11px] font-semibold text-ink-muted">
-                    {tab === "projects"
-                      ? "Judul Proyek"
-                      : tab === "experiences"
-                        ? "Nama Perusahaan"
-                        : "Pertanyaan"}
-                  </label>
-                  <input
-                    required
-                    value={fTitle}
-                    onChange={(e) => setFTitle(e.target.value)}
-                    className="h-10 w-full rounded-lg border border-border-soft bg-surface-soft px-3 text-xs text-ink focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-orange/25"
-                  />
-                </div>
-
-                {tab !== "faqs" && (
-                  <div className="space-y-1">
-                    <label className="text-[11px] font-semibold text-ink-muted">
-                      {tab === "projects" ? "Kategori" : "Posisi / Role"}
-                    </label>
-                    <input
-                      required
-                      value={fSub}
-                      onChange={(e) => setFSub(e.target.value)}
-                      className="h-10 w-full rounded-lg border border-border-soft bg-surface-soft px-3 text-xs text-ink focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-orange/25"
-                    />
-                  </div>
-                )}
-
-                {tab === "experiences" && (
-                  <div className="space-y-1">
-                    <label className="text-[11px] font-semibold text-ink-muted">
-                      Periode
-                    </label>
-                    <input
-                      required
-                      value={fExtra}
-                      onChange={(e) => setFExtra(e.target.value)}
-                      placeholder="Contoh: Agustus – Oktober 2026"
-                      className="h-10 w-full rounded-lg border border-border-soft bg-surface-soft px-3 text-xs text-ink focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-orange/25"
-                    />
-                  </div>
-                )}
-
-                <div className="space-y-1">
-                  <label className="text-[11px] font-semibold text-ink-muted">
-                    {tab === "projects"
-                      ? "Ringkasan Singkat"
-                      : tab === "experiences"
-                        ? "Deskripsi"
-                        : "Jawaban"}
-                  </label>
-                  <textarea
-                    required
-                    rows={3}
-                    value={fBody}
-                    onChange={(e) => setFBody(e.target.value)}
-                    className="w-full rounded-lg border border-border-soft bg-surface-soft p-3 text-xs text-ink focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-orange/25 resize-none"
-                  />
-                </div>
-
                 {tab === "projects" && (
-                  <div className="space-y-2.5 pt-1">
-                    <div className="flex items-center justify-between gap-2">
-                      <label className="text-[11px] font-semibold text-ink-muted">
-                        Thumbnail Proyek (Rasio Dribbble 4:3)
-                      </label>
-                      <span className="text-[10px] text-ink-subtle">
-                        Ideal 1600×1200 / 800×600 • Maks 5 MB
-                      </span>
+                  <div className="flex gap-1.5 rounded-lg bg-surface-soft p-1">
+                    <button
+                      type="button"
+                      onClick={() => setProjectModalTab("basic")}
+                      className={cn(
+                        "flex-1 rounded-md py-1.5 text-[11px] font-semibold transition-colors cursor-pointer",
+                        projectModalTab === "basic"
+                          ? "bg-white text-ink shadow-xs"
+                          : "text-ink-subtle hover:text-ink"
+                      )}
+                    >
+                      Info Dasar &amp; Thumbnail
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setProjectModalTab("detail")}
+                      className={cn(
+                        "flex-1 rounded-md py-1.5 text-[11px] font-semibold transition-colors cursor-pointer",
+                        projectModalTab === "detail"
+                          ? "bg-white text-ink shadow-xs"
+                          : "text-ink-subtle hover:text-ink"
+                      )}
+                    >
+                      Detail Studi Kasus
+                    </button>
+                  </div>
+                )}
+
+                {tab === "projects" && projectModalTab === "detail" ? (
+                  <div className="space-y-3.5">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div className="space-y-1">
+                        <label className="text-[11px] font-semibold text-ink-muted">
+                          Nama Klien
+                        </label>
+                        <input
+                          value={fClient}
+                          onChange={(e) => setFClient(e.target.value)}
+                          placeholder="Contoh: BMS WiFi / Diskominfosan"
+                          className="h-10 w-full rounded-lg border border-border-soft bg-surface-soft px-3 text-xs text-ink focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-orange/25"
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <label className="text-[11px] font-semibold text-ink-muted">
+                          Durasi Proyek
+                        </label>
+                        <input
+                          value={fDuration}
+                          onChange={(e) => setFDuration(e.target.value)}
+                          placeholder="Contoh: 2 Minggu / 1 Bulan"
+                          className="h-10 w-full rounded-lg border border-border-soft bg-surface-soft px-3 text-xs text-ink focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-orange/25"
+                        />
+                      </div>
                     </div>
 
-                    <div className="relative aspect-[4/3] w-full overflow-hidden rounded-xl border border-dashed border-border-soft bg-surface-soft">
-                      {fThumbUrl ? (
-                        <>
-                          <img
-                            src={fThumbUrl}
-                            alt="Preview thumbnail 4:3"
-                            className="h-full w-full object-cover object-center"
-                          />
-                          <div className="absolute inset-x-0 bottom-0 flex items-center justify-between gap-2 bg-gradient-to-t from-ink/65 to-transparent p-3">
-                            <label className="inline-flex items-center gap-1.5 rounded-lg bg-white px-3 py-1.5 text-[11px] font-semibold text-ink hover:bg-surface-soft cursor-pointer">
-                              {uploadingThumb ? (
-                                <Loader2 className="h-3.5 w-3.5 animate-spin text-brand-orange" />
-                              ) : (
-                                <Upload className="h-3.5 w-3.5" />
-                              )}
-                              {uploadingThumb ? "Mengupload..." : "Ganti Gambar"}
+                    <div className="space-y-1">
+                      <label className="text-[11px] font-semibold text-ink-muted">
+                        Tanggung Jawab
+                      </label>
+                      <input
+                        value={fResp}
+                        onChange={(e) => setFResp(e.target.value)}
+                        placeholder="Contoh: UI/UX Design, Wireframing, Design System & Prototyping"
+                        className="h-10 w-full rounded-lg border border-border-soft bg-surface-soft px-3 text-xs text-ink focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-orange/25"
+                      />
+                    </div>
+
+                    <div className="space-y-1">
+                      <label className="text-[11px] font-semibold text-ink-muted">
+                        Pendekatan &amp; Tools (pisahkan dengan koma)
+                      </label>
+                      <input
+                        value={fTools}
+                        onChange={(e) => setFTools(e.target.value)}
+                        placeholder="Figma, Variables, Auto-Layout, Components"
+                        className="h-10 w-full rounded-lg border border-border-soft bg-surface-soft px-3 text-xs text-ink focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-orange/25"
+                      />
+                    </div>
+
+                    <div className="space-y-1">
+                      <label className="text-[11px] font-semibold text-ink-muted">
+                        Tentang Proyek
+                      </label>
+                      <textarea
+                        rows={2}
+                        value={fAbout}
+                        onChange={(e) => setFAbout(e.target.value)}
+                        placeholder="Ceritakan konteks singkat proyek ini (jika kosong akan pakai Ringkasan Singkat)."
+                        className="w-full rounded-lg border border-border-soft bg-surface-soft p-3 text-xs text-ink focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-orange/25 resize-none"
+                      />
+                    </div>
+
+                    <div className="space-y-1">
+                      <label className="text-[11px] font-semibold text-ink-muted">
+                        Tantangan
+                      </label>
+                      <textarea
+                        rows={2}
+                        value={fChallenge}
+                        onChange={(e) => setFChallenge(e.target.value)}
+                        placeholder="Masalah utama yang dihadapi klien atau pengguna."
+                        className="w-full rounded-lg border border-border-soft bg-surface-soft p-3 text-xs text-ink focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-orange/25 resize-none"
+                      />
+                    </div>
+
+                    <div className="space-y-1">
+                      <label className="text-[11px] font-semibold text-ink-muted">
+                        Proses Kerja
+                      </label>
+                      <textarea
+                        rows={2}
+                        value={fProcess}
+                        onChange={(e) => setFProcess(e.target.value)}
+                        placeholder="Langkah riset, wireframe, design system, hingga handoff developer."
+                        className="w-full rounded-lg border border-border-soft bg-surface-soft p-3 text-xs text-ink focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-orange/25 resize-none"
+                      />
+                    </div>
+
+                    <div className="space-y-1">
+                      <label className="text-[11px] font-semibold text-ink-muted">
+                        Hasil &amp; Dampak
+                      </label>
+                      <textarea
+                        rows={2}
+                        value={fResult}
+                        onChange={(e) => setFResult(e.target.value)}
+                        placeholder="Dampak nyata bagi bisnis klien atau pengguna."
+                        className="w-full rounded-lg border border-border-soft bg-surface-soft p-3 text-xs text-ink focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-orange/25 resize-none"
+                      />
+                    </div>
+
+                    <div className="space-y-1">
+                      <label className="text-[11px] font-semibold text-ink-muted">
+                        Kutipan / Prinsip Utama (opsional)
+                      </label>
+                      <input
+                        value={fQuote}
+                        onChange={(e) => setFQuote(e.target.value)}
+                        placeholder="Contoh: Desain yang baik memudahkan pengguna sekaligus developer."
+                        className="h-10 w-full rounded-lg border border-border-soft bg-surface-soft px-3 text-xs text-ink focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-orange/25"
+                      />
+                    </div>
+                  </div>
+                ) : (
+                  <>
+                    <div className="space-y-1">
+                      <label className="text-[11px] font-semibold text-ink-muted">
+                        {tab === "projects"
+                          ? "Judul Proyek"
+                          : tab === "experiences"
+                            ? "Nama Perusahaan"
+                            : "Pertanyaan"}
+                      </label>
+                      <input
+                        required
+                        value={fTitle}
+                        onChange={(e) => setFTitle(e.target.value)}
+                        className="h-10 w-full rounded-lg border border-border-soft bg-surface-soft px-3 text-xs text-ink focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-orange/25"
+                      />
+                    </div>
+
+                    {tab !== "faqs" && (
+                      <div className="space-y-1">
+                        <label className="text-[11px] font-semibold text-ink-muted">
+                          {tab === "projects" ? "Kategori" : "Posisi / Role"}
+                        </label>
+                        <input
+                          required
+                          value={fSub}
+                          onChange={(e) => setFSub(e.target.value)}
+                          className="h-10 w-full rounded-lg border border-border-soft bg-surface-soft px-3 text-xs text-ink focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-orange/25"
+                        />
+                      </div>
+                    )}
+
+                    {tab === "experiences" && (
+                      <div className="space-y-1">
+                        <label className="text-[11px] font-semibold text-ink-muted">
+                          Periode
+                        </label>
+                        <input
+                          required
+                          value={fExtra}
+                          onChange={(e) => setFExtra(e.target.value)}
+                          placeholder="Contoh: Agustus – Oktober 2026"
+                          className="h-10 w-full rounded-lg border border-border-soft bg-surface-soft px-3 text-xs text-ink focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-orange/25"
+                        />
+                      </div>
+                    )}
+
+                    <div className="space-y-1">
+                      <label className="text-[11px] font-semibold text-ink-muted">
+                        {tab === "projects"
+                          ? "Ringkasan Singkat"
+                          : tab === "experiences"
+                            ? "Deskripsi"
+                            : "Jawaban"}
+                      </label>
+                      <textarea
+                        required
+                        rows={3}
+                        value={fBody}
+                        onChange={(e) => setFBody(e.target.value)}
+                        className="w-full rounded-lg border border-border-soft bg-surface-soft p-3 text-xs text-ink focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-orange/25 resize-none"
+                      />
+                    </div>
+
+                    {tab === "projects" && (
+                      <div className="space-y-2.5 pt-1">
+                        <div className="flex items-center justify-between gap-2">
+                          <label className="text-[11px] font-semibold text-ink-muted">
+                            Thumbnail Proyek (Rasio Dribbble 4:3)
+                          </label>
+                          <span className="text-[10px] text-ink-subtle">
+                            Ideal 1600×1200 / 800×600 • Maks 5 MB
+                          </span>
+                        </div>
+
+                        <div className="relative aspect-[4/3] w-full overflow-hidden rounded-xl border border-dashed border-border-soft bg-surface-soft">
+                          {fThumbUrl ? (
+                            <>
+                              <img
+                                src={fThumbUrl}
+                                alt="Preview thumbnail 4:3"
+                                className="h-full w-full object-cover object-center"
+                              />
+                              <div className="absolute inset-x-0 bottom-0 flex items-center justify-between gap-2 bg-gradient-to-t from-ink/65 to-transparent p-3">
+                                <label className="inline-flex items-center gap-1.5 rounded-lg bg-white px-3 py-1.5 text-[11px] font-semibold text-ink hover:bg-surface-soft cursor-pointer">
+                                  {uploadingThumb ? (
+                                    <Loader2 className="h-3.5 w-3.5 animate-spin text-brand-orange" />
+                                  ) : (
+                                    <Upload className="h-3.5 w-3.5" />
+                                  )}
+                                  {uploadingThumb ? "Mengupload..." : "Ganti Gambar"}
+                                  <input
+                                    type="file"
+                                    accept="image/png,image/jpeg,image/webp,image/gif"
+                                    onChange={handleThumbnailUpload}
+                                    disabled={uploadingThumb}
+                                    className="sr-only"
+                                  />
+                                </label>
+                                <button
+                                  type="button"
+                                  onClick={() => setFThumbUrl("")}
+                                  className="inline-flex items-center gap-1 rounded-lg bg-white/95 px-2.5 py-1.5 text-[11px] font-semibold text-red-600 hover:bg-red-50 cursor-pointer"
+                                >
+                                  <Trash2 className="h-3.5 w-3.5" />
+                                  Hapus
+                                </button>
+                              </div>
+                            </>
+                          ) : (
+                            <label className="flex h-full w-full flex-col items-center justify-center gap-2 p-6 text-center cursor-pointer hover:bg-surface-alt/60 transition-colors">
+                              <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-border-soft bg-white text-brand-orange">
+                                {uploadingThumb ? (
+                                  <Loader2 className="h-5 w-5 animate-spin" />
+                                ) : (
+                                  <Upload className="h-5 w-5" />
+                                )}
+                              </div>
+                              <div className="space-y-0.5">
+                                <p className="text-xs font-semibold text-ink">
+                                  {uploadingThumb
+                                    ? "Mengupload ke Supabase Storage..."
+                                    : "Klik untuk upload thumbnail 4:3"}
+                                </p>
+                                <p className="text-[11px] text-ink-subtle">
+                                  PNG, JPG, atau WebP • Langsung pas untuk kartu Dribbble &amp; web
+                                </p>
+                              </div>
                               <input
                                 type="file"
                                 accept="image/png,image/jpeg,image/webp,image/gif"
@@ -757,57 +1006,22 @@ function AdminPortfolioInner() {
                                 className="sr-only"
                               />
                             </label>
-                            <button
-                              type="button"
-                              onClick={() => setFThumbUrl("")}
-                              className="inline-flex items-center gap-1 rounded-lg bg-white/95 px-2.5 py-1.5 text-[11px] font-semibold text-red-600 hover:bg-red-50 cursor-pointer"
-                            >
-                              <Trash2 className="h-3.5 w-3.5" />
-                              Hapus
-                            </button>
-                          </div>
-                        </>
-                      ) : (
-                        <label className="flex h-full w-full flex-col items-center justify-center gap-2 p-6 text-center cursor-pointer hover:bg-surface-alt/60 transition-colors">
-                          <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-border-soft bg-white text-brand-orange">
-                            {uploadingThumb ? (
-                              <Loader2 className="h-5 w-5 animate-spin" />
-                            ) : (
-                              <Upload className="h-5 w-5" />
-                            )}
-                          </div>
-                          <div className="space-y-0.5">
-                            <p className="text-xs font-semibold text-ink">
-                              {uploadingThumb
-                                ? "Mengupload ke Supabase Storage..."
-                                : "Klik untuk upload thumbnail 4:3"}
-                            </p>
-                            <p className="text-[11px] text-ink-subtle">
-                              PNG, JPG, atau WebP • Langsung pas untuk kartu Dribbble &amp; web
-                            </p>
-                          </div>
-                          <input
-                            type="file"
-                            accept="image/png,image/jpeg,image/webp,image/gif"
-                            onChange={handleThumbnailUpload}
-                            disabled={uploadingThumb}
-                            className="sr-only"
-                          />
-                        </label>
-                      )}
-                    </div>
+                          )}
+                        </div>
 
-                    <div className="relative">
-                      <Link2 className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-subtle" />
-                      <input
-                        type="text"
-                        value={fThumbUrl}
-                        onChange={(e) => setFThumbUrl(e.target.value)}
-                        placeholder="Atau tempel URL gambar / path lokal (contoh: /images/bms-wifi.png)"
-                        className="h-9 w-full rounded-lg border border-border-soft bg-surface-soft pl-8 pr-3 text-[11px] text-ink focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-orange/25"
-                      />
-                    </div>
-                  </div>
+                        <div className="relative">
+                          <Link2 className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-subtle" />
+                          <input
+                            type="text"
+                            value={fThumbUrl}
+                            onChange={(e) => setFThumbUrl(e.target.value)}
+                            placeholder="Atau tempel URL gambar / path lokal (contoh: /images/bms-wifi.png)"
+                            className="h-9 w-full rounded-lg border border-border-soft bg-surface-soft pl-8 pr-3 text-[11px] text-ink focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-orange/25"
+                          />
+                        </div>
+                      </div>
+                    )}
+                  </>
                 )}
 
                 <div className="flex justify-end gap-2 pt-3 border-t border-border-soft">

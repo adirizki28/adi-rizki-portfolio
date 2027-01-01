@@ -78,7 +78,7 @@ export function CaseStudyContent({
               {locale === "id" ? "Tanggung Jawab" : "Responsibilities"}
             </p>
             <p className="text-sm leading-[1.6] text-ink-muted">
-              {project.responsibilities[locale]}
+              {project.responsibilities[locale] || "-"}
             </p>
           </div>
           <div className="space-y-2">
@@ -150,29 +150,33 @@ export function CaseStudyContent({
               title: locale === "id" ? "Hasil & Dampak" : "Result & Impact",
               body: project.result[locale],
             },
-          ].map((sec) => (
-            <FadeInUp key={sec.title} className="space-y-3">
-              <h2 className="text-2xl font-bold text-ink">{sec.title}</h2>
-              <p className="text-[15px] leading-[1.7] text-ink-muted">
-                {sec.body}
-              </p>
-            </FadeInUp>
-          ))}
+          ]
+            .filter((sec) => sec.body && sec.body.trim() !== "" && sec.body.trim() !== "-")
+            .map((sec) => (
+              <FadeInUp key={sec.title} className="space-y-3">
+                <h2 className="text-2xl font-bold text-ink">{sec.title}</h2>
+                <p className="text-[15px] leading-[1.7] text-ink-muted whitespace-pre-line">
+                  {sec.body}
+                </p>
+              </FadeInUp>
+            ))}
         </div>
 
         {/* Quote Highlight */}
-        <FadeInUp>
-          <Card className="p-8 md:p-12 text-center space-y-3">
-            <blockquote className="mx-auto max-w-2xl text-lg md:text-xl font-semibold leading-[1.5] text-ink">
-              “{project.quote[locale]}”
-            </blockquote>
-            <p className="text-xs font-medium text-brand-orange">
-              {locale === "id"
-                ? "Prinsip Utama • Adi Rizki Kurniawan"
-                : "Core Principle • Adi Rizki Kurniawan"}
-            </p>
-          </Card>
-        </FadeInUp>
+        {project.quote[locale] && project.quote[locale].trim() !== "" && (
+          <FadeInUp>
+            <Card className="p-8 md:p-12 text-center space-y-3">
+              <blockquote className="mx-auto max-w-2xl text-lg md:text-xl font-semibold leading-[1.5] text-ink">
+                “{project.quote[locale]}”
+              </blockquote>
+              <p className="text-xs font-medium text-brand-orange">
+                {locale === "id"
+                  ? "Prinsip Utama • Adi Rizki Kurniawan"
+                  : "Core Principle • Adi Rizki Kurniawan"}
+              </p>
+            </Card>
+          </FadeInUp>
+        )}
 
         {/* Other Works */}
         <FadeInUp className="pt-4 space-y-6">

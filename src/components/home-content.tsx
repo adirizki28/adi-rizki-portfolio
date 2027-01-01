@@ -9,6 +9,8 @@ import { useLanguage } from "./language-provider";
 import { Button } from "./ui/button";
 import { Badge } from "./ui/badge";
 import { Card } from "./ui/card";
+import { logoIpsumClients } from "./logoipsum";
+import { StickyProjectCards } from "./sticky-project-cards";
 import {
   FadeInUp,
   StaggerGrid,
@@ -17,7 +19,6 @@ import {
 } from "./motion-primitives";
 import {
   skillsList,
-  trustItems,
   processSteps,
   projectsData,
   experiencesData,
@@ -36,87 +37,79 @@ export function HomeContent() {
   return (
     <main className="w-full overflow-x-clip">
       {/* 1. HERO — Centered Light Humanist */}
-      <section className="mx-auto max-w-[1200px] px-5 md:px-8 pt-12 md:pt-16 pb-12 md:pb-16 text-center">
-        <motion.p
-          initial={{ opacity: 0, y: 12 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.45, ease: EASE_HUMANIST }}
-          className="text-xs md:text-[13px] font-medium text-ink-subtle mb-4"
-        >
-          {locale === "id"
-            ? "Halo, saya UI/UX Designer dengan pemahaman front-end"
-            : "Hi, I’m a UI/UX Designer with a front-end foundation"}
-        </motion.p>
+      <section className="w-full pt-12 md:pt-16 pb-12 md:pb-16 text-center">
+        <div className="mx-auto max-w-[1200px] px-5 md:px-8">
+          <motion.p
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.45, ease: EASE_HUMANIST }}
+            className="text-xs md:text-[13px] font-medium text-ink-subtle mb-4"
+          >
+            {locale === "id"
+              ? "Halo, saya UI/UX Designer dengan pemahaman front-end"
+              : "Hi, I’m a UI/UX Designer with a front-end foundation"}
+          </motion.p>
 
-        <motion.h1
-          initial={{ opacity: 0, y: 18 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.55, delay: 0.08, ease: EASE_HUMANIST }}
-          className="mx-auto max-w-3xl text-3xl sm:text-4xl md:text-[52px] font-bold leading-[1.16] tracking-tight text-ink mb-6"
-        >
-          {locale === "id" ? (
-            <>
-              Adi Rizki, UI/UX Designer
-              <br />
-              Berbasis di Indonesia
-            </>
-          ) : (
-            <>
-              Adi Rizki, UI/UX Designer
-              <br />
-              Based in Indonesia
-            </>
-          )}
-        </motion.h1>
+          <motion.h1
+            initial={{ opacity: 0, y: 18 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.55, delay: 0.08, ease: EASE_HUMANIST }}
+            className="mx-auto max-w-3xl text-3xl sm:text-4xl md:text-[52px] font-bold leading-[1.16] tracking-tight text-ink mb-6"
+          >
+            {locale === "id" ? (
+              <>
+                Adi Rizki, UI/UX Designer
+                <br />
+                Berbasis di Indonesia
+              </>
+            ) : (
+              <>
+                Adi Rizki, UI/UX Designer
+                <br />
+                Based in Indonesia
+              </>
+            )}
+          </motion.h1>
 
+          <motion.div
+            initial={{ opacity: 0, y: 14 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.45, delay: 0.16, ease: EASE_HUMANIST }}
+          >
+            <a href="#karya">
+              <Button
+                size="lg"
+                className="hover:-translate-y-0.5 active:translate-y-0 shadow-sm hover:shadow-md"
+              >
+                {locale === "id" ? "Lihat Karya Terpilih" : "View Selected Work"}
+              </Button>
+            </a>
+          </motion.div>
+        </div>
+
+        {/* Continuous Gliding Hero Preview Marquee ("animasi kayak melaju") */}
         <motion.div
-          initial={{ opacity: 0, y: 14 }}
+          initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.45, delay: 0.16, ease: EASE_HUMANIST }}
+          transition={{ duration: 0.6, delay: 0.24, ease: EASE_HUMANIST }}
+          className="marquee-container relative mt-12 md:mt-14 w-full overflow-hidden py-2"
         >
-          <a href="#karya">
-            <Button
-              size="lg"
-              className="hover:-translate-y-0.5 active:translate-y-0 shadow-sm hover:shadow-md"
-            >
-              {locale === "id" ? "Lihat Karya Terpilih" : "View Selected Work"}
-            </Button>
-          </a>
-        </motion.div>
+          {/* Edge fade gradients */}
+          <div className="pointer-events-none absolute inset-y-0 left-0 z-10 w-10 sm:w-24 bg-gradient-to-r from-white to-transparent" />
+          <div className="pointer-events-none absolute inset-y-0 right-0 z-10 w-10 sm:w-24 bg-gradient-to-l from-white to-transparent" />
 
-        {/* 4-Card Preview Strip (2×2 mobile, 4-col desktop) */}
-        <motion.div
-          initial="hidden"
-          animate="visible"
-          variants={{
-            hidden: {},
-            visible: { transition: { staggerChildren: 0.08, delayChildren: 0.24 } },
-          }}
-          className="mt-12 md:mt-14 grid grid-cols-2 lg:grid-cols-4 gap-3.5 md:gap-5"
-        >
-          {heroProjects.map((project) => (
-            <motion.div
-              key={project.slug}
-              variants={{
-                hidden: { opacity: 0, y: 22 },
-                visible: {
-                  opacity: 1,
-                  y: 0,
-                  transition: { duration: 0.55, ease: EASE_HUMANIST },
-                },
-              }}
-              whileHover={{ y: -6 }}
-              transition={{ type: "spring", stiffness: 320, damping: 24 }}
-            >
+          <div className="marquee-track gap-4 md:gap-5 pr-4 md:pr-5">
+            {[...heroProjects, ...heroProjects].map((project, i) => (
               <Link
+                key={`${project.slug}-${i}`}
                 href={`/projects/${project.slug}`}
-                className="group block relative overflow-hidden rounded-2xl border p-2 text-left transition-shadow duration-200 hover:shadow-lg"
+                className="group block relative w-[240px] sm:w-[280px] md:w-[310px] shrink-0 overflow-hidden rounded-2xl border p-2 text-left transition-all duration-300 hover:-translate-y-1.5 hover:shadow-lg"
                 style={{
                   backgroundColor: project.thumbBg,
                   borderColor: project.thumbBorder,
                 }}
               >
-                <div className="relative h-32 sm:h-40 md:h-44 w-full overflow-hidden rounded-xl bg-white/70">
+                <div className="relative h-36 sm:h-40 md:h-44 w-full overflow-hidden rounded-xl bg-white/70">
                   {project.image ? (
                     <Image
                       src={project.image}
@@ -145,26 +138,32 @@ export function HomeContent() {
                   <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-ink-subtle transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-brand-orange" />
                 </div>
               </Link>
-            </motion.div>
-          ))}
+            ))}
+          </div>
         </motion.div>
 
-        {/* Subtle Trust Row */}
-        <FadeInUp delay={0.1} className="mt-10 md:mt-12 space-y-4">
-          <p className="text-xs md:text-[13px] font-medium text-ink-subtle">
+        {/* Logoipsum Client Placeholder Marquee (swap easily later in logoipsum.tsx) */}
+        <FadeInUp delay={0.1} className="mt-10 md:mt-12 space-y-5">
+          <p className="mx-auto max-w-md px-5 text-xs md:text-[13px] font-medium text-ink-subtle">
             {locale === "id"
               ? "Dipercaya dalam proyek nyata, instansi, dan kompetisi desain."
               : "Trusted across real-world projects, institutions, and design competitions."}
           </p>
-          <div className="flex flex-wrap items-center justify-center gap-x-8 gap-y-3 text-xs md:text-sm font-semibold text-[#8f8d87]">
-            {trustItems.map((item) => (
-              <span
-                key={item}
-                className="transition-colors hover:text-ink"
-              >
-                {item}
-              </span>
-            ))}
+          <div className="marquee-container relative mx-auto max-w-[1000px] overflow-hidden py-1">
+            <div className="pointer-events-none absolute inset-y-0 left-0 z-10 w-10 sm:w-20 bg-gradient-to-r from-white to-transparent" />
+            <div className="pointer-events-none absolute inset-y-0 right-0 z-10 w-10 sm:w-20 bg-gradient-to-l from-white to-transparent" />
+
+            <div className="marquee-track-slow items-center gap-10 md:gap-14 pr-10 md:pr-14 text-[#8f8d87]">
+              {[...logoIpsumClients, ...logoIpsumClients].map((logo, idx) => (
+                <div
+                  key={`${logo.id}-${idx}`}
+                  title={logo.name}
+                  className="shrink-0 opacity-75 transition-opacity duration-200 hover:opacity-100 hover:text-ink"
+                >
+                  {logo.mark}
+                </div>
+              ))}
+            </div>
           </div>
         </FadeInUp>
       </section>
@@ -285,7 +284,7 @@ export function HomeContent() {
         </FadeInUp>
       </section>
 
-      {/* 3. SELECTED WORKS — Soft Rounded Band #F7F7F5 */}
+      {/* 3. SELECTED WORKS — Sticky Stacking Cards on Soft Rounded Band #F7F7F5 */}
       <section id="karya" className="w-full px-3 sm:px-6 md:px-8">
         <div className="mx-auto max-w-[1120px] rounded-[28px] md:rounded-[32px] bg-surface-soft px-5 sm:px-8 md:px-14 py-14 md:py-20">
           <FadeInUp className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-10 md:mb-12">
@@ -311,61 +310,7 @@ export function HomeContent() {
             </p>
           </FadeInUp>
 
-          <StaggerGrid staggerDelay={0.07} className="space-y-4 md:space-y-5">
-            {projectsData.map((project) => (
-              <StaggerItem key={project.slug}>
-                <Link href={`/projects/${project.slug}`} className="block group">
-                  <motion.div
-                    whileHover={{ y: -3 }}
-                    transition={{ type: "spring", stiffness: 360, damping: 26 }}
-                  >
-                    <Card className="p-4 md:p-5 border-border-soft group-hover:border-brand-orange/35 group-hover:shadow-md flex flex-col md:flex-row items-stretch md:items-center gap-5 md:gap-7">
-                      <div
-                        className="relative h-44 md:h-40 w-full md:w-[260px] shrink-0 overflow-hidden rounded-[14px] border"
-                        style={{
-                          backgroundColor: project.thumbBg,
-                          borderColor: project.thumbBorder,
-                        }}
-                      >
-                        {project.image ? (
-                          <Image
-                            src={project.image}
-                            alt={project.title[locale]}
-                            fill
-                            className="object-cover object-top transition-transform duration-500 ease-out group-hover:scale-105"
-                          />
-                        ) : (
-                          <div className="flex h-full w-full items-center justify-center p-4 text-center">
-                            <span
-                              className="text-xs font-bold uppercase tracking-wider transition-transform duration-300 group-hover:scale-105"
-                              style={{ color: project.thumbText }}
-                            >
-                              {project.title[locale]}
-                            </span>
-                          </div>
-                        )}
-                      </div>
-
-                      <div className="flex-1 space-y-2 py-1">
-                        <span className="inline-block text-[11px] font-semibold text-brand-orange">
-                          {project.category[locale]}
-                        </span>
-                        <div className="flex items-center justify-between gap-3">
-                          <h3 className="text-lg md:text-[22px] font-bold text-ink group-hover:text-brand-orange transition-colors">
-                            {project.title[locale]}
-                          </h3>
-                          <ArrowUpRight className="h-5 w-5 shrink-0 text-ink-subtle transition-all duration-200 group-hover:text-brand-orange group-hover:translate-x-1 group-hover:-translate-y-1" />
-                        </div>
-                        <p className="text-sm leading-[1.6] text-ink-muted max-w-xl">
-                          {project.summary[locale]}
-                        </p>
-                      </div>
-                    </Card>
-                  </motion.div>
-                </Link>
-              </StaggerItem>
-            ))}
-          </StaggerGrid>
+          <StickyProjectCards projects={projectsData} locale={locale} />
 
           <FadeInUp delay={0.1} className="mt-10 text-center">
             <a href="#kontak">

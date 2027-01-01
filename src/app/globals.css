@@ -14,21 +14,22 @@
     -apple-system, sans-serif;
 }
 
+/* Native scroll-behavior kept auto so Lenis controls momentum smoothly without jitter */
 html {
-  scroll-behavior: smooth;
   scroll-padding-top: 76px;
 }
 
-/* Gentle proximity snap on desktop so sections settle cleanly without trapping tall sticky sections */
-@media (min-width: 768px) {
-  html {
-    scroll-snap-type: y proximity;
-  }
+html.lenis,
+html.lenis body {
+  height: auto;
+}
 
-  .snap-section {
-    scroll-snap-align: start;
-    scroll-margin-top: 76px;
-  }
+.lenis.lenis-smooth {
+  scroll-behavior: auto !important;
+}
+
+.lenis.lenis-stopped {
+  overflow: hidden;
 }
 
 body {
@@ -68,10 +69,6 @@ body {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  html {
-    scroll-behavior: auto;
-    scroll-snap-type: none;
-  }
   .marquee-track,
   .marquee-track-slow {
     animation: none;

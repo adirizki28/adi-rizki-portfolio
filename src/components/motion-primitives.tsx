@@ -3,12 +3,13 @@
 import React from "react";
 import { motion, useScroll, useSpring } from "framer-motion";
 
-export const EASE_HUMANIST = [0.22, 1, 0.36, 1] as const;
+// Snappy exponential ease-out for crisp section reveal transitions
+export const EASE_HUMANIST = [0.16, 1, 0.3, 1] as const;
 
 export function ScrollProgressBar() {
   const { scrollYProgress } = useScroll();
   const scaleX = useSpring(scrollYProgress, {
-    stiffness: 240,
+    stiffness: 260,
     damping: 32,
     restDelta: 0.001,
   });
@@ -25,8 +26,8 @@ export function ScrollProgressBar() {
 export function FadeInUp({
   children,
   delay = 0,
-  duration = 0.55,
-  y = 20,
+  duration = 0.44,
+  y = 26,
   className,
 }: {
   children: React.ReactNode;
@@ -37,8 +38,8 @@ export function FadeInUp({
 }) {
   return (
     <motion.div
-      initial={{ opacity: 0, y }}
-      whileInView={{ opacity: 1, y: 0 }}
+      initial={{ opacity: 0, y, scale: 0.985 }}
+      whileInView={{ opacity: 1, y: 0, scale: 1 }}
       viewport={{ once: true, amount: "some" }}
       transition={{ duration, delay, ease: EASE_HUMANIST }}
       className={className}
@@ -51,7 +52,7 @@ export function FadeInUp({
 export function StaggerGrid({
   children,
   className,
-  staggerDelay = 0.07,
+  staggerDelay = 0.055,
 }: {
   children: React.ReactNode;
   className?: string;
@@ -87,11 +88,12 @@ export function StaggerItem({
   return (
     <motion.div
       variants={{
-        hidden: { opacity: 0, y: 18 },
+        hidden: { opacity: 0, y: 20, scale: 0.985 },
         visible: {
           opacity: 1,
           y: 0,
-          transition: { duration: 0.5, ease: EASE_HUMANIST },
+          scale: 1,
+          transition: { duration: 0.4, ease: EASE_HUMANIST },
         },
       }}
       className={className}

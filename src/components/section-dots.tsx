@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
 import { useLanguage } from "./language-provider";
+import { useLenis } from "./smooth-scroll-provider";
 import { cn } from "@/lib/utils";
 
 const SECTIONS = [
@@ -16,6 +17,7 @@ const SECTIONS = [
 
 export function SectionDots() {
   const { locale } = useLanguage();
+  const lenisRef = useLenis();
   const [activeId, setActiveId] = useState("hero");
 
   useEffect(() => {
@@ -45,7 +47,10 @@ export function SectionDots() {
 
   function scrollToSection(id: string) {
     const el = document.getElementById(id);
-    if (el) {
+    if (!el) return;
+    if (lenisRef.current) {
+      lenisRef.current.scrollTo(el, { offset: -76, duration: 0.9 });
+    } else {
       el.scrollIntoView({ behavior: "smooth", block: "start" });
     }
   }

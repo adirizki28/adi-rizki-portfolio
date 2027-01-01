@@ -2,6 +2,7 @@
 
 import React, { createContext, useContext, useState } from "react";
 import { MotionConfig } from "framer-motion";
+import { SmoothScrollProvider } from "./smooth-scroll-provider";
 import type { Locale } from "@/data/portfolio";
 
 interface LanguageContextValue {
@@ -18,9 +19,11 @@ export function LanguageProvider({ children }: { children: React.ReactNode }) {
   const [locale, setLocale] = useState<Locale>("id");
   return (
     <MotionConfig reducedMotion="user">
-      <LanguageContext.Provider value={{ locale, setLocale }}>
-        {children}
-      </LanguageContext.Provider>
+      <SmoothScrollProvider>
+        <LanguageContext.Provider value={{ locale, setLocale }}>
+          {children}
+        </LanguageContext.Provider>
+      </SmoothScrollProvider>
     </MotionConfig>
   );
 }

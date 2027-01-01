@@ -1,4 +1,4 @@
--- Supabase Schema for Adi Rizki Kurniawan Portfolio
+-- Supabase Schema for Adi Rizki Kurniawan Portfolio + /admin Command Center
 -- Run this script inside Supabase Dashboard -> SQL Editor
 
 create extension if not exists "pgcrypto";
@@ -63,13 +63,57 @@ create table if not exists public.faqs (
   created_at timestamptz not null default now()
 );
 
--- 4. Contact Messages (Public insert, authenticated read)
+-- 4. Contact Messages (Public insert, admin read)
 create table if not exists public.contact_messages (
   id uuid primary key default gen_random_uuid(),
   name text not null,
   email text not null,
   message text not null,
+  is_read boolean not null default false,
   created_at timestamptz not null default now()
+);
+
+alter table public.contact_messages
+  add column if not exists is_read boolean not null default false;
+
+-- 5. Job Applications Tracker (/admin)
+create table if not exists public.job_applications (
+  id uuid primary key default gen_random_uuid(),
+  company text not null,
+  role text not null,
+  work_type text not null default 'On-site',
+  location text not null default 'Sukabumi',
+  hr_name text not null default '',
+  hr_email text not null default '',
+  job_url text not null default '',
+  status text not null default 'saved'
+    check (status in ('saved', 'applied', 'interview', 'test', 'offer', 'rejected')),
+  cv_version text not null default 'id' check (cv_version in ('id', 'en')),
+  highlighted_slugs text[] not null default array['bms-wifi-connect', 'keysha-kebaya'],
+  note text not null default '',
+  progress int not null default 30,
+  applied_at timestamptz,
+  created_at timestamptz not null default now()
+);
+
+-- 6. Sent Email Logs (/admin)
+create table if not exists public.email_logs (
+  id uuid primary key default gen_random_uuid(),
+  application_id uuid references public.job_applications(id) on delete set null,
+  recipient text not null,
+  subject text not null,
+  locale text not null default 'id',
+  attached_cv text not null default 'CV_ATS_ID.pdf',
+  created_at timestamptz not null default now()
+);
+
+-- 7. CV ATS Assets (ID & EN versions)
+create table if not exists public.cv_assets (
+  id uuid primary key default gen_random_uuid(),
+  locale text unique not null check (locale in ('id', 'en')),
+  file_name text not null,
+  file_url text not null default '',
+  updated_at timestamptz not null default now()
 );
 
 -- Enable Row Level Security (RLS)
@@ -77,42 +121,52 @@ alter table public.projects enable row level security;
 alter table public.experiences enable row level security;
 alter table public.faqs enable row level security;
 alter table public.contact_messages enable row level security;
+alter table public.job_applications enable row level security;
+alter table public.email_logs enable row level security;
+alter table public.cv_assets enable row level security;
 
 -- Public read policies for portfolio content
+drop policy if exists "Public can read published projects" on public.projects;
 create policy "Public can read published projects"
-  on public.projects for select
-  using (published = true);
+  on public.projects for select using (published = true);
 
+drop policy if exists "Public can read experiences" on public.experiences;
 create policy "Public can read experiences"
-  on public.experiences for select
-  using (true);
+  on public.experiences for select using (true);
 
+drop policy if exists "Public can read faqs" on public.faqs;
 create policy "Public can read faqs"
-  on public.faqs for select
-  using (true);
+  on public.faqs for select using (true);
 
--- Public insert policy for contact form (no public read!)
+drop policy if exists "Public can read cv assets" on public.cv_assets;
+create policy "Public can read cv assets"
+  on public.cv_assets for select using (true);
+
+-- Public insert policy for contact form (NO public read)
+drop policy if exists "Public can submit contact messages" on public.contact_messages;
 create policy "Public can submit contact messages"
   on public.contact_messages for insert
   with check (char_length(name) > 0 and char_length(email) > 3 and char_length(message) > 5);
 
--- Seed Experiences (matching Adi Rizki's Figma data)
-insert into public.experiences (sort_order, company, role_id, role_en, description_id, description_en, period_id, period_en)
+-- Authenticated Admin full-access policies
+create policy "Admin full access projects"
+  on public.projects for all to authenticated using (true) with check (true);
+create policy "Admin full access experiences"
+  on public.experiences for all to authenticated using (true) with check (true);
+create policy "Admin full access faqs"
+  on public.faqs for all to authenticated using (true) with check (true);
+create policy "Admin full access contact_messages"
+  on public.contact_messages for all to authenticated using (true) with check (true);
+create policy "Admin full access job_applications"
+  on public.job_applications for all to authenticated using (true) with check (true);
+create policy "Admin full access email_logs"
+  on public.email_logs for all to authenticated using (true) with check (true);
+create policy "Admin full access cv_assets"
+  on public.cv_assets for all to authenticated using (true) with check (true);
+
+-- Default CV ATS rows
+insert into public.cv_assets (locale, file_name, file_url)
 values
-  (1, 'Kotoba Digital Printing', 'Graphic Designer', 'Graphic Designer',
-    'Merancang kebutuhan identitas visual, materi promosi cetak & digital dengan standar siap produksi.',
-    'Designed visual identity assets and print/digital promotional materials meeting production standards.',
-    'Agustus – Oktober 2026', 'Aug – Oct 2026'),
-  (2, 'Mangcoding', 'Graphic & UI/UX Designer', 'Graphic & UI/UX Designer',
-    'Merancang antarmuka web dan aplikasi responsif lengkap dengan design system, komponen, serta auto-layout.',
-    'Designed responsive web and app interfaces with design systems, reusable components, and auto-layout.',
-    'Sept 2025 – Januari 2026', 'Sep 2025 – Jan 2026'),
-  (3, 'PLN Indonesia Power', 'Graphic Designer', 'Graphic Designer',
-    'Mendukung kebutuhan visual internal dan komunikasi korporat (juga dipercaya sebagai juri lomba di UBP JPR2).',
-    'Supported internal visual communication needs and served as a guest judge at PLN Indonesia Power UBP JPR2.',
-    'Sept 2025 – Januari 2026', 'Sep 2025 – Jan 2026'),
-  (4, 'Freelance', 'Graphic & UI/UX Designer', 'Graphic & UI/UX Designer',
-    'Membantu bisnis lokal dan klien remote internasional dalam branding, logo, serta produk digital end-to-end.',
-    'Partnered with local businesses and international remote clients on branding, logos, and end-to-end UI/UX.',
-    'Sept 2025 – Januari 2026', 'Sep 2025 – Jan 2026')
-on conflict do nothing;
+  ('id', 'CV_ATS_ID.pdf', '/cv/CV_ATS_ID.pdf'),
+  ('en', 'CV_ATS_EN.pdf', '/cv/CV_ATS_EN.pdf')
+on conflict (locale) do nothing;

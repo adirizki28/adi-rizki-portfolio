@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { X, Plus, Trash2, Send, Check } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
+import { useModalLock } from "./use-modal-lock";
 import type { ApplicationStatus, JobApplication } from "@/data/admin-seed";
 import { cn } from "@/lib/utils";
 
@@ -52,6 +53,7 @@ export function ApplicationModal({
   const [checklist, setChecklist] = useState<Array<{ label: string; done: boolean }>>([]);
   const [newTask, setNewTask] = useState("");
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const modalRef = useModalLock(open, onClose);
 
   useEffect(() => {
     if (!open) return;
@@ -148,11 +150,16 @@ export function ApplicationModal({
             className="absolute inset-0 bg-ink/30 backdrop-blur-[2px]"
           />
           <motion.div
+            ref={modalRef}
+            tabIndex={-1}
+            role="dialog"
+            aria-modal="true"
+            data-lenis-prevent
             initial={{ opacity: 0, y: 18, scale: 0.97 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 12, scale: 0.97 }}
             transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
-            className="relative z-10 w-full max-w-[600px] max-h-[90vh] overflow-y-auto rounded-2xl border border-border-soft bg-white p-6 shadow-xl"
+            className="relative z-10 w-full max-w-[600px] max-h-[90vh] overflow-y-auto overscroll-contain rounded-2xl border border-border-soft bg-white p-6 shadow-xl focus:outline-none"
           >
             <div className="flex items-start justify-between gap-4 pb-4 border-b border-border-soft">
               <div>

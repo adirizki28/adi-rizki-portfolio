@@ -1,28 +1,36 @@
 "use client";
 
-import { useState, useRef } from "react";
+import { Suspense, useState, useEffect, useCallback } from "react";
+import { useSearchParams, useRouter } from "next/navigation";
 import {
   Plus,
   Star,
   Edit3,
-  Upload,
   FileText,
   Trash2,
   X,
+  ExternalLink,
+  Download,
+  Loader2,
 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { AdminShell } from "@/components/admin/admin-shell";
 import { ToastBanner, type ToastMessage } from "@/components/admin/toast-banner";
-import { projectsData, experiencesData, faqsData } from "@/data/portfolio";
+import { useModalLock } from "@/components/admin/use-modal-lock";
+import { createClient } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
 
 type CmsTab = "projects" | "experiences" | "faqs" | "cv";
 
 interface CmsProject {
+  id: string;
   slug: string;
-  title: string;
-  category: string;
-  thumbBg: string;
+  title_id: string;
+  title_en: string;
+  category_id: string;
+  category_en: string;
+  summary_id: string;
+  accent_bg: string;
   featured: boolean;
   published: boolean;
 }
@@ -30,80 +38,45 @@ interface CmsProject {
 interface CmsExperience {
   id: string;
   company: string;
-  role: string;
-  period: string;
-  description: string;
+  role_id: string;
+  period_id: string;
+  description_id: string;
 }
 
 interface CmsFaq {
   id: string;
-  question: string;
-  answer: string;
+  question_id: string;
+  answer_id: string;
 }
 
-export default function AdminPortfolioPage() {
-  const [tab, setTab] = useState<CmsTab>("projects");
+interface RealCvFile {
+  name: string;
+  url: string;
+  sizeBytes: number;
+  updatedAt: string;
+  localeHint: "id" | "en" | "other";
+}
+
+function AdminPortfolioInner() {
+  const searchParams = useSearchParams();
+  const router = useRouter();
+  const urlTab = searchParams.get("tab") as CmsTab | null;
+
+  const [tab, setTab] = useState<CmsTab>(() =>
+    urlTab && ["projects", "experiences", "faqs", "cv"].includes(urlTab)
+      ? urlTab
+      : "projects"
+  );
   const [search, setSearch] = useState("");
+  const [loading, setLoading] = useState(true);
   const [toast, setToast] = useState<ToastMessage | null>(null);
 
-  const [projects, setProjects] = useState<CmsProject[]>(() => [
-    ...projectsData.map((p) => ({
-      slug: p.slug,
-      title: p.title.id,
-      category: p.category.id,
-      thumbBg: p.thumbBg,
-      featured: Boolean(p.featured),
-      published: true,
-    })),
-    {
-      slug: "stride-platform",
-      title: "STRIDE Platform (NDA)",
-      category: "UI/UX • Private Deck",
-      thumbBg: "#EFECE8",
-      featured: false,
-      published: false,
-    },
-  ]);
+  const [projects, setProjects] = useState<CmsProject[]>([]);
+  const [experiences, setExperiences] = useState<CmsExperience[]>([]);
+  const [faqs, setFaqs] = useState<CmsFaq[]>([]);
+  const [cvFiles, setCvFiles] = useState<RealCvFile[]>([]);
 
-  const [experiences, setExperiences] = useState<CmsExperience[]>(() =>
-    experiencesData.map((e, i) => ({
-      id: `exp-${i}`,
-      company: e.company,
-      role: e.role.id,
-      period: e.period.id,
-      description: e.description.id,
-    }))
-  );
-
-  const [faqs, setFaqs] = useState<CmsFaq[]>(() =>
-    faqsData.map((f, i) => ({
-      id: `faq-${i}`,
-      question: f.question.id,
-      answer: f.answer.id,
-    }))
-  );
-
-  const [cvFiles, setCvFiles] = useState([
-    {
-      locale: "id" as const,
-      label: "CV ATS Bahasa Indonesia (Aktif)",
-      fileName: "CV_ATS_ID.pdf",
-      updatedAt: "Diperbarui 01 Jan 2027",
-      note: "Digunakan otomatis saat template ID dipilih",
-    },
-    {
-      locale: "en" as const,
-      label: "CV ATS Bahasa Inggris (Aktif)",
-      fileName: "CV_ATS_EN.pdf",
-      updatedAt: "Diperbarui 01 Jan 2027",
-      note: "Digunakan otomatis saat template EN dipilih",
-    },
-  ]);
-
-  const idInputRef = useRef<HTMLInputElement>(null);
-  const enInputRef = useRef<HTMLInputElement>(null);
-
-  // Generic Modal state for Projects / Experiences / FAQs
+  // Modal state
   const [modalOpen, setModalOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [fTitle, setFTitle] = useState("");
@@ -111,9 +84,58 @@ export default function AdminPortfolioPage() {
   const [fExtra, setFExtra] = useState("");
   const [fBody, setFBody] = useState("");
 
-  function notify(text: string) {
-    setToast({ id: Date.now(), text });
+  const closeModal = useCallback(() => setModalOpen(false), []);
+  const modalRef = useModalLock(modalOpen, closeModal);
+
+  const notify = useCallback((text: string, type: "success" | "error" = "success") => {
+    setToast({ id: Date.now(), text, type });
+  }, []);
+
+  // Keep tab synced with sidebar query param (?tab=cv)
+  useEffect(() => {
+    if (urlTab && ["projects", "experiences", "faqs", "cv"].includes(urlTab)) {
+      setTab(urlTab);
+    } else if (!urlTab) {
+      setTab("projects");
+    }
+  }, [urlTab]);
+
+  function switchTab(next: CmsTab) {
+    setTab(next);
+    router.replace(next === "projects" ? "/admin/portfolio" : `/admin/portfolio?tab=${next}`, {
+      scroll: false,
+    });
   }
+
+  const loadAll = useCallback(async () => {
+    setLoading(true);
+    try {
+      const cvRes = await fetch("/api/admin/cv-files");
+      if (cvRes.ok) {
+        const cvData = await cvRes.json();
+        setCvFiles(Array.isArray(cvData.files) ? cvData.files : []);
+      }
+    } catch {
+      // ignore cv listing error
+    }
+
+    const supabase = createClient();
+    if (supabase) {
+      const [pRes, eRes, fRes] = await Promise.all([
+        supabase.from("projects").select("*").order("sort_order", { ascending: true }),
+        supabase.from("experiences").select("*").order("sort_order", { ascending: true }),
+        supabase.from("faqs").select("*").order("sort_order", { ascending: true }),
+      ]);
+      if (!pRes.error && pRes.data) setProjects(pRes.data as CmsProject[]);
+      if (!eRes.error && eRes.data) setExperiences(eRes.data as CmsExperience[]);
+      if (!fRes.error && fRes.data) setFaqs(fRes.data as CmsFaq[]);
+    }
+    setLoading(false);
+  }, []);
+
+  useEffect(() => {
+    loadAll();
+  }, [loadAll]);
 
   function openAddModal() {
     setEditingId(null);
@@ -124,110 +146,103 @@ export default function AdminPortfolioPage() {
     setModalOpen(true);
   }
 
-  function openEditProject(p: CmsProject) {
-    setTab("projects");
-    setEditingId(p.slug);
-    setFTitle(p.title);
-    setFSub(p.category);
-    setFExtra(p.thumbBg);
-    setFBody("");
-    setModalOpen(true);
-  }
-
-  function openEditExp(e: CmsExperience) {
-    setTab("experiences");
-    setEditingId(e.id);
-    setFTitle(e.company);
-    setFSub(e.role);
-    setFExtra(e.period);
-    setFBody(e.description);
-    setModalOpen(true);
-  }
-
-  function openEditFaq(f: CmsFaq) {
-    setTab("faqs");
-    setEditingId(f.id);
-    setFTitle(f.question);
-    setFSub("");
-    setFExtra("");
-    setFBody(f.answer);
-    setModalOpen(true);
-  }
-
-  function handleSaveModal(e: React.FormEvent) {
+  async function handleSaveModal(e: React.FormEvent) {
     e.preventDefault();
+    const supabase = createClient();
+    if (!supabase) return notify("Supabase belum dikonfigurasi.", "error");
+
     if (tab === "projects") {
       if (editingId) {
-        setProjects((prev) =>
-          prev.map((p) =>
-            p.slug === editingId
-              ? { ...p, title: fTitle, category: fSub, thumbBg: fExtra || p.thumbBg }
-              : p
-          )
-        );
+        const { error } = await supabase
+          .from("projects")
+          .update({ title_id: fTitle, title_en: fTitle, category_id: fSub, category_en: fSub, summary_id: fBody, summary_en: fBody })
+          .eq("id", editingId);
+        if (error) return notify(error.message, "error");
         notify(`Proyek "${fTitle}" diperbarui.`);
       } else {
         const slug = fTitle.toLowerCase().replace(/[^a-z0-9]+/g, "-") || `proj-${Date.now()}`;
-        setProjects((prev) => [
-          { slug, title: fTitle, category: fSub || "UI/UX Design", thumbBg: fExtra || "#F7F7F5", featured: false, published: true },
-          ...prev,
+        const { error } = await supabase.from("projects").insert([
+          {
+            slug,
+            client_name: fTitle,
+            title_id: fTitle,
+            title_en: fTitle,
+            category_id: fSub || "UI/UX Design",
+            category_en: fSub || "UI/UX Design",
+            summary_id: fBody,
+            summary_en: fBody,
+            about_id: fBody,
+            about_en: fBody,
+            challenge_id: "-",
+            challenge_en: "-",
+            process_id: "-",
+            process_en: "-",
+            result_id: "-",
+            result_en: "-",
+            featured: false,
+            published: true,
+          },
         ]);
-        notify(`Proyek "${fTitle}" ditambahkan.`);
+        if (error) return notify(error.message, "error");
+        notify(`Proyek "${fTitle}" disimpan ke Supabase.`);
       }
     } else if (tab === "experiences") {
       if (editingId) {
-        setExperiences((prev) =>
-          prev.map((ex) =>
-            ex.id === editingId
-              ? { ...ex, company: fTitle, role: fSub, period: fExtra, description: fBody }
-              : ex
-          )
-        );
+        const { error } = await supabase
+          .from("experiences")
+          .update({ company: fTitle, role_id: fSub, role_en: fSub, period_id: fExtra, period_en: fExtra, description_id: fBody, description_en: fBody })
+          .eq("id", editingId);
+        if (error) return notify(error.message, "error");
         notify(`Pengalaman "${fTitle}" diperbarui.`);
       } else {
-        setExperiences((prev) => [
-          { id: `exp-${Date.now()}`, company: fTitle, role: fSub, period: fExtra, description: fBody },
-          ...prev,
+        const { error } = await supabase.from("experiences").insert([
+          { company: fTitle, role_id: fSub, role_en: fSub, period_id: fExtra, period_en: fExtra, description_id: fBody, description_en: fBody },
         ]);
-        notify(`Pengalaman "${fTitle}" ditambahkan.`);
+        if (error) return notify(error.message, "error");
+        notify(`Pengalaman "${fTitle}" disimpan ke Supabase.`);
       }
     } else if (tab === "faqs") {
       if (editingId) {
-        setFaqs((prev) =>
-          prev.map((fq) =>
-            fq.id === editingId ? { ...fq, question: fTitle, answer: fBody } : fq
-          )
-        );
+        const { error } = await supabase
+          .from("faqs")
+          .update({ question_id: fTitle, question_en: fTitle, answer_id: fBody, answer_en: fBody })
+          .eq("id", editingId);
+        if (error) return notify(error.message, "error");
         notify("FAQ diperbarui.");
       } else {
-        setFaqs((prev) => [
-          { id: `faq-${Date.now()}`, question: fTitle, answer: fBody },
-          ...prev,
-        ]);
-        notify("FAQ baru ditambahkan.");
+        const { error } = await supabase
+          .from("faqs")
+          .insert([{ question_id: fTitle, question_en: fTitle, answer_id: fBody, answer_en: fBody }]);
+        if (error) return notify(error.message, "error");
+        notify("FAQ baru disimpan ke Supabase.");
       }
     }
     setModalOpen(false);
+    loadAll();
   }
 
-  function handleCvPick(locale: "id" | "en", file?: File) {
-    if (!file) return;
-    setCvFiles((prev) =>
-      prev.map((c) =>
-        c.locale === locale
-          ? {
-              ...c,
-              fileName: file.name,
-              updatedAt: `Diperbarui barusan (${Math.max(1, Math.round(file.size / 1024))} KB)`,
-            }
-          : c
-      )
-    );
-    notify(`${file.name} dipilih. Letakkan file di public/cv/ untuk lampiran SMTP.`);
+  async function toggleProjectField(id: string, field: "featured" | "published", current: boolean) {
+    const supabase = createClient();
+    if (!supabase) return;
+    const { error } = await supabase
+      .from("projects")
+      .update({ [field]: !current })
+      .eq("id", id);
+    if (error) return notify(error.message, "error");
+    loadAll();
+  }
+
+  async function deleteRecord(table: "projects" | "experiences" | "faqs", id: string) {
+    const supabase = createClient();
+    if (!supabase) return;
+    const { error } = await supabase.from(table).delete().eq("id", id);
+    if (error) return notify(error.message, "error");
+    notify("Data berhasil dihapus.");
+    loadAll();
   }
 
   const visibleProjects = projects.filter((p) =>
-    `${p.title} ${p.category}`.toLowerCase().includes(search.toLowerCase())
+    `${p.title_id} ${p.category_id}`.toLowerCase().includes(search.toLowerCase())
   );
 
   return (
@@ -235,9 +250,13 @@ export default function AdminPortfolioPage() {
       <div className="space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-4 border-b border-border-soft pb-4">
           <div>
-            <h1 className="text-xl font-bold text-ink">Portfolio CMS</h1>
+            <h1 className="text-xl font-bold text-ink">
+              {tab === "cv" ? "File CV ATS (public/cv)" : "Portfolio CMS"}
+            </h1>
             <p className="text-xs text-ink-subtle">
-              Kelola proyek, pengalaman, FAQ, dan file CV ATS langsung ke website publik.
+              {tab === "cv"
+                ? "Daftar file PDF CV real yang terdeteksi langsung dari folder public/cv/."
+                : "Kelola proyek, pengalaman, dan FAQ langsung dari database Supabase."}
             </p>
           </div>
           {tab !== "cv" && (
@@ -263,13 +282,13 @@ export default function AdminPortfolioPage() {
               ["projects", `Proyek (${projects.length})`],
               ["experiences", `Pengalaman (${experiences.length})`],
               ["faqs", `FAQ (${faqs.length})`],
-              ["cv", "File CV ATS (2)"],
+              ["cv", `File CV ATS (${cvFiles.length})`],
             ] as const
           ).map(([id, label]) => (
             <button
               key={id}
               type="button"
-              onClick={() => setTab(id)}
+              onClick={() => switchTab(id)}
               className={cn(
                 "rounded-full border px-4 py-1.5 text-xs font-semibold transition-colors cursor-pointer",
                 tab === id
@@ -282,219 +301,236 @@ export default function AdminPortfolioPage() {
           ))}
         </div>
 
-        {/* Projects List */}
-        {tab === "projects" && (
-          <div className="rounded-xl border border-border-soft bg-white divide-y divide-border-soft/70 overflow-hidden">
-            {visibleProjects.map((p) => (
-              <div
-                key={p.slug}
-                className="flex flex-wrap items-center justify-between gap-4 px-5 py-3.5 hover:bg-surface-soft/50 transition-colors"
-              >
-                <div className="flex items-center gap-3.5 min-w-0">
-                  <div
-                    className="h-10 w-16 shrink-0 rounded-lg border border-border-soft"
-                    style={{ backgroundColor: p.thumbBg }}
-                  />
-                  <div className="min-w-0">
-                    <p className="truncate text-sm font-semibold text-ink">
-                      {p.title}
-                    </p>
-                    <p className="truncate text-[11px] text-ink-subtle">
-                      {p.category}
-                    </p>
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setProjects((prev) =>
-                        prev.map((it) =>
-                          it.slug === p.slug ? { ...it, featured: !it.featured } : it
-                        )
-                      );
-                      notify(`Status Featured "${p.title}" diubah.`);
-                    }}
-                    className={cn(
-                      "inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[10.5px] font-semibold transition-colors cursor-pointer",
-                      p.featured
-                        ? "border-brand-orange/30 bg-brand-orange-soft text-brand-orange"
-                        : "border-border-soft bg-white text-ink-subtle hover:text-ink"
-                    )}
-                  >
-                    <Star className="h-3 w-3" />
-                    Featured
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setProjects((prev) =>
-                        prev.map((it) =>
-                          it.slug === p.slug ? { ...it, published: !it.published } : it
-                        )
-                      );
-                      notify(`"${p.title}" kini ${p.published ? "Draft" : "Published"}.`);
-                    }}
-                    className={cn(
-                      "rounded-full px-2.5 py-1 text-[10.5px] font-semibold cursor-pointer",
-                      p.published
-                        ? "bg-[#ECF8F2] text-[#1E8458]"
-                        : "bg-surface-soft text-ink-subtle"
-                    )}
-                  >
-                    {p.published ? "Published" : "Draft"}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => openEditProject(p)}
-                    className="inline-flex items-center gap-1 rounded-lg border border-border-soft bg-white px-2.5 py-1 text-[11px] font-medium text-ink hover:bg-surface-soft cursor-pointer"
-                  >
-                    <Edit3 className="h-3 w-3" />
-                    Edit
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setProjects((prev) => prev.filter((it) => it.slug !== p.slug));
-                      notify(`Proyek "${p.title}" dihapus.`);
-                    }}
-                    className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-ink-subtle hover:bg-red-50 hover:text-red-600 cursor-pointer"
-                    aria-label="Delete project"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </button>
-                </div>
-              </div>
-            ))}
+        {loading ? (
+          <div className="flex items-center justify-center gap-2 py-20 text-xs text-ink-subtle">
+            <Loader2 className="h-4 w-4 animate-spin text-brand-orange" />
+            Memuat data...
           </div>
-        )}
-
-        {/* Experiences List */}
-        {tab === "experiences" && (
-          <div className="space-y-3">
-            {experiences.map((exp) => (
-              <div
-                key={exp.id}
-                className="flex flex-wrap items-start justify-between gap-4 rounded-xl border border-border-soft bg-white p-5"
-              >
-                <div className="space-y-1 max-w-2xl">
-                  <p className="text-[11px] font-semibold text-brand-orange">
-                    {exp.company} • {exp.period}
-                  </p>
-                  <h3 className="text-base font-bold text-ink">{exp.role}</h3>
-                  <p className="text-xs text-ink-muted">{exp.description}</p>
-                </div>
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => openEditExp(exp)}
-                    className="inline-flex items-center gap-1 rounded-lg border border-border-soft px-3 py-1.5 text-xs font-medium text-ink hover:bg-surface-soft cursor-pointer"
-                  >
-                    <Edit3 className="h-3.5 w-3.5" />
-                    Edit
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setExperiences((prev) => prev.filter((e) => e.id !== exp.id));
-                      notify(`Pengalaman "${exp.company}" dihapus.`);
-                    }}
-                    className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-ink-subtle hover:bg-red-50 hover:text-red-600 cursor-pointer"
-                    aria-label="Delete experience"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-
-        {/* FAQs List */}
-        {tab === "faqs" && (
-          <div className="space-y-3">
-            {faqs.map((f) => (
-              <div
-                key={f.id}
-                className="flex flex-wrap items-start justify-between gap-4 rounded-xl border border-border-soft bg-white p-5"
-              >
-                <div className="space-y-1 max-w-2xl">
-                  <h3 className="text-sm font-bold text-ink">{f.question}</h3>
-                  <p className="text-xs text-ink-muted">{f.answer}</p>
-                </div>
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => openEditFaq(f)}
-                    className="inline-flex items-center gap-1 rounded-lg border border-border-soft px-3 py-1.5 text-xs font-medium text-ink hover:bg-surface-soft cursor-pointer"
-                  >
-                    <Edit3 className="h-3.5 w-3.5" />
-                    Edit
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setFaqs((prev) => prev.filter((fq) => fq.id !== f.id));
-                      notify("FAQ dihapus.");
-                    }}
-                    className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-ink-subtle hover:bg-red-50 hover:text-red-600 cursor-pointer"
-                    aria-label="Delete FAQ"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-
-        {/* Dual CV ATS Upload Cards */}
-        {(tab === "cv" || tab === "projects") && (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2">
-            {cvFiles.map((cv) => (
-              <div
-                key={cv.locale}
-                className="flex items-center justify-between gap-4 rounded-xl border border-border-soft bg-surface-soft p-5"
-              >
-                <div className="flex items-center gap-3 min-w-0">
-                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-white border border-border-soft text-brand-orange">
-                    <FileText className="h-5 w-5" />
-                  </div>
-                  <div className="min-w-0">
-                    <p className="text-[11px] font-semibold text-brand-orange">
-                      {cv.label}
-                    </p>
-                    <p className="truncate text-sm font-bold text-ink">
-                      {cv.fileName}
-                    </p>
-                    <p className="text-[11px] text-ink-subtle">{cv.updatedAt}</p>
-                  </div>
-                </div>
-                <input
-                  ref={cv.locale === "id" ? idInputRef : enInputRef}
-                  type="file"
-                  accept=".pdf"
-                  className="hidden"
-                  onChange={(e) => handleCvPick(cv.locale, e.target.files?.[0])}
-                />
-                <button
-                  type="button"
-                  onClick={() =>
-                    (cv.locale === "id" ? idInputRef : enInputRef).current?.click()
-                  }
-                  className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-border-soft bg-white px-3.5 py-2 text-xs font-semibold text-ink hover:bg-surface-alt cursor-pointer"
+        ) : tab === "projects" ? (
+          visibleProjects.length === 0 ? (
+            <div className="rounded-xl border border-dashed border-border-soft bg-surface-soft/50 py-14 text-center text-xs text-ink-muted">
+              Belum ada data proyek di tabel <code className="font-semibold">projects</code> Supabase.
+            </div>
+          ) : (
+            <div className="rounded-xl border border-border-soft bg-white divide-y divide-border-soft/70 overflow-hidden">
+              {visibleProjects.map((p) => (
+                <div
+                  key={p.id}
+                  className="flex flex-wrap items-center justify-between gap-4 px-5 py-3.5 hover:bg-surface-soft/50 transition-colors"
                 >
-                  <Upload className="h-3.5 w-3.5" />
-                  Ganti PDF
-                </button>
+                  <div className="flex items-center gap-3.5 min-w-0">
+                    <div
+                      className="h-10 w-16 shrink-0 rounded-lg border border-border-soft"
+                      style={{ backgroundColor: p.accent_bg || "#F7F7F5" }}
+                    />
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-semibold text-ink">{p.title_id}</p>
+                      <p className="truncate text-[11px] text-ink-subtle">{p.category_id}</p>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => toggleProjectField(p.id, "featured", p.featured)}
+                      className={cn(
+                        "inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[10.5px] font-semibold cursor-pointer",
+                        p.featured
+                          ? "border-brand-orange/30 bg-brand-orange-soft text-brand-orange"
+                          : "border-border-soft bg-white text-ink-subtle"
+                      )}
+                    >
+                      <Star className="h-3 w-3" />
+                      Featured
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => toggleProjectField(p.id, "published", p.published)}
+                      className={cn(
+                        "rounded-full px-2.5 py-1 text-[10.5px] font-semibold cursor-pointer",
+                        p.published ? "bg-[#ECF8F2] text-[#1E8458]" : "bg-surface-soft text-ink-subtle"
+                      )}
+                    >
+                      {p.published ? "Published" : "Draft"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditingId(p.id);
+                        setFTitle(p.title_id);
+                        setFSub(p.category_id);
+                        setFBody(p.summary_id || "");
+                        setModalOpen(true);
+                      }}
+                      className="inline-flex items-center gap-1 rounded-lg border border-border-soft bg-white px-2.5 py-1 text-[11px] font-medium text-ink hover:bg-surface-soft cursor-pointer"
+                    >
+                      <Edit3 className="h-3 w-3" />
+                      Edit
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => deleteRecord("projects", p.id)}
+                      className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-ink-subtle hover:bg-red-50 hover:text-red-600 cursor-pointer"
+                      aria-label="Delete"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )
+        ) : tab === "experiences" ? (
+          experiences.length === 0 ? (
+            <div className="rounded-xl border border-dashed border-border-soft bg-surface-soft/50 py-14 text-center text-xs text-ink-muted">
+              Belum ada data pengalaman di tabel <code className="font-semibold">experiences</code> Supabase.
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {experiences.map((exp) => (
+                <div key={exp.id} className="flex flex-wrap items-start justify-between gap-4 rounded-xl border border-border-soft bg-white p-5">
+                  <div className="space-y-1 max-w-2xl">
+                    <p className="text-[11px] font-semibold text-brand-orange">
+                      {exp.company} • {exp.period_id}
+                    </p>
+                    <h3 className="text-base font-bold text-ink">{exp.role_id}</h3>
+                    <p className="text-xs text-ink-muted">{exp.description_id}</p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditingId(exp.id);
+                        setFTitle(exp.company);
+                        setFSub(exp.role_id);
+                        setFExtra(exp.period_id);
+                        setFBody(exp.description_id);
+                        setModalOpen(true);
+                      }}
+                      className="inline-flex items-center gap-1 rounded-lg border border-border-soft px-3 py-1.5 text-xs font-medium text-ink hover:bg-surface-soft cursor-pointer"
+                    >
+                      <Edit3 className="h-3.5 w-3.5" />
+                      Edit
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => deleteRecord("experiences", exp.id)}
+                      className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-ink-subtle hover:bg-red-50 hover:text-red-600 cursor-pointer"
+                      aria-label="Delete"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )
+        ) : tab === "faqs" ? (
+          faqs.length === 0 ? (
+            <div className="rounded-xl border border-dashed border-border-soft bg-surface-soft/50 py-14 text-center text-xs text-ink-muted">
+              Belum ada data FAQ di tabel <code className="font-semibold">faqs</code> Supabase.
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {faqs.map((f) => (
+                <div key={f.id} className="flex flex-wrap items-start justify-between gap-4 rounded-xl border border-border-soft bg-white p-5">
+                  <div className="space-y-1 max-w-2xl">
+                    <h3 className="text-sm font-bold text-ink">{f.question_id}</h3>
+                    <p className="text-xs text-ink-muted">{f.answer_id}</p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditingId(f.id);
+                        setFTitle(f.question_id);
+                        setFBody(f.answer_id);
+                        setModalOpen(true);
+                      }}
+                      className="inline-flex items-center gap-1 rounded-lg border border-border-soft px-3 py-1.5 text-xs font-medium text-ink hover:bg-surface-soft cursor-pointer"
+                    >
+                      <Edit3 className="h-3.5 w-3.5" />
+                      Edit
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => deleteRecord("faqs", f.id)}
+                      className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-ink-subtle hover:bg-red-50 hover:text-red-600 cursor-pointer"
+                      aria-label="Delete"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )
+        ) : (
+          /* Real PDF CV Files from public/cv/ */
+          <div className="space-y-4">
+            {cvFiles.length === 0 ? (
+              <div className="rounded-xl border border-dashed border-border-soft bg-surface-soft/50 py-14 px-6 text-center space-y-2">
+                <p className="text-sm font-semibold text-ink">
+                  Belum ada file PDF di folder <code className="font-mono text-brand-orange">public/cv/</code>
+                </p>
+                <p className="text-xs text-ink-muted">
+                  Simpan file CV Anda sebagai <strong>public/cv/CV_ATS_ID.pdf</strong> dan{" "}
+                  <strong>public/cv/CV_ATS_EN.pdf</strong>, lalu refresh halaman ini.
+                </p>
               </div>
-            ))}
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {cvFiles.map((cv) => (
+                  <div
+                    key={cv.name}
+                    className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-border-soft bg-surface-soft p-5"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-white border border-border-soft text-brand-orange">
+                        <FileText className="h-5 w-5" />
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-[10.5px] font-bold uppercase text-brand-orange">
+                          {cv.localeHint === "en"
+                            ? "CV ATS • English"
+                            : cv.localeHint === "id"
+                              ? "CV ATS • Indonesia"
+                              : "CV PDF"}
+                        </p>
+                        <p className="truncate text-sm font-bold text-ink">{cv.name}</p>
+                        <p className="text-[11px] text-ink-subtle">
+                          {Math.max(1, Math.round(cv.sizeBytes / 1024))} KB •{" "}
+                          {new Date(cv.updatedAt).toLocaleDateString("id-ID")}
+                        </p>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <a
+                        href={cv.url}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-border-soft bg-white px-3 py-1.5 text-xs font-semibold text-ink hover:bg-surface-alt"
+                      >
+                        <ExternalLink className="h-3.5 w-3.5" />
+                        Lihat
+                      </a>
+                      <a
+                        href={cv.url}
+                        download={cv.name}
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-ink px-3 py-1.5 text-xs font-semibold text-white hover:opacity-90"
+                      >
+                        <Download className="h-3.5 w-3.5" />
+                        Unduh
+                      </a>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         )}
       </div>
 
-      {/* Add / Edit CMS Modal */}
+      {/* Add / Edit CMS Modal with scroll lock + focus trap */}
       <AnimatePresence>
         {modalOpen && (
           <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
@@ -502,15 +538,20 @@ export default function AdminPortfolioPage() {
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
-              onClick={() => setModalOpen(false)}
+              onClick={closeModal}
               className="absolute inset-0 bg-ink/30 backdrop-blur-[2px]"
             />
             <motion.div
+              ref={modalRef}
+              tabIndex={-1}
+              role="dialog"
+              aria-modal="true"
+              data-lenis-prevent
               initial={{ opacity: 0, y: 16, scale: 0.97 }}
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, y: 10, scale: 0.97 }}
               transition={{ duration: 0.2 }}
-              className="relative z-10 w-full max-w-lg rounded-2xl border border-border-soft bg-white p-6 shadow-xl"
+              className="relative z-10 w-full max-w-lg max-h-[90vh] overflow-y-auto overscroll-contain rounded-2xl border border-border-soft bg-white p-6 shadow-xl focus:outline-none"
             >
               <div className="flex items-center justify-between pb-4 border-b border-border-soft">
                 <h2 className="text-base font-bold text-ink">
@@ -523,7 +564,7 @@ export default function AdminPortfolioPage() {
                 </h2>
                 <button
                   type="button"
-                  onClick={() => setModalOpen(false)}
+                  onClick={closeModal}
                   className="h-8 w-8 inline-flex items-center justify-center rounded-lg border border-border-soft text-ink-muted hover:text-ink cursor-pointer"
                 >
                   <X className="h-4 w-4" />
@@ -576,25 +617,27 @@ export default function AdminPortfolioPage() {
                   </div>
                 )}
 
-                {tab !== "projects" && (
-                  <div className="space-y-1">
-                    <label className="text-[11px] font-semibold text-ink-muted">
-                      {tab === "experiences" ? "Deskripsi" : "Jawaban"}
-                    </label>
-                    <textarea
-                      required
-                      rows={3}
-                      value={fBody}
-                      onChange={(e) => setFBody(e.target.value)}
-                      className="w-full rounded-lg border border-border-soft bg-surface-soft p-3 text-xs text-ink focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-orange/25 resize-none"
-                    />
-                  </div>
-                )}
+                <div className="space-y-1">
+                  <label className="text-[11px] font-semibold text-ink-muted">
+                    {tab === "projects"
+                      ? "Ringkasan Singkat"
+                      : tab === "experiences"
+                        ? "Deskripsi"
+                        : "Jawaban"}
+                  </label>
+                  <textarea
+                    required
+                    rows={3}
+                    value={fBody}
+                    onChange={(e) => setFBody(e.target.value)}
+                    className="w-full rounded-lg border border-border-soft bg-surface-soft p-3 text-xs text-ink focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-orange/25 resize-none"
+                  />
+                </div>
 
                 <div className="flex justify-end gap-2 pt-3 border-t border-border-soft">
                   <button
                     type="button"
-                    onClick={() => setModalOpen(false)}
+                    onClick={closeModal}
                     className="rounded-lg border border-border-soft px-4 py-2 text-xs font-semibold text-ink-muted hover:text-ink cursor-pointer"
                   >
                     Batal
@@ -603,7 +646,7 @@ export default function AdminPortfolioPage() {
                     type="submit"
                     className="rounded-lg bg-ink px-5 py-2 text-xs font-semibold text-white hover:opacity-90 cursor-pointer"
                   >
-                    Simpan Perubahan
+                    Simpan ke Supabase
                   </button>
                 </div>
               </form>
@@ -614,5 +657,13 @@ export default function AdminPortfolioPage() {
 
       <ToastBanner toast={toast} onClose={() => setToast(null)} />
     </AdminShell>
+  );
+}
+
+export default function AdminPortfolioPage() {
+  return (
+    <Suspense fallback={<div className="min-h-screen bg-white" />}>
+      <AdminPortfolioInner />
+    </Suspense>
   );
 }

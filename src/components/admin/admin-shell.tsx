@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import {
   CheckCircle2,
   Layers,
@@ -20,19 +20,10 @@ import {
   LogOut,
 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
+import { createClient } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
 
-const MAIN_NAV = [
-  { href: "/admin", label: "Lamaran", icon: CheckCircle2 },
-  { href: "/admin/portfolio", label: "Portfolio CMS", icon: Layers },
-];
-
-const RECORDS_NAV = [
-  { href: "/admin/inbox", label: "Inbox Pesan", icon: Mail, badge: "2" },
-  { href: "/admin/portfolio?tab=cv", label: "File CV ATS", icon: FileBadge },
-];
-
-export function AdminShell({
+function AdminShellInner({
   children,
   searchQuery = "",
   onSearchChange,
@@ -42,9 +33,15 @@ export function AdminShell({
   onSearchChange?: (q: string) => void;
 }) {
   const pathname = usePathname();
+  const searchParams = useSearchParams();
+  const currentTab = searchParams.get("tab");
+
   const [mobileOpen, setMobileOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
   const [showNotif, setShowNotif] = useState(false);
+  const [adminEmail, setAdminEmail] = useState<string>("");
+  const [unreadCount, setUnreadCount] = useState(0);
+  const [followUpCount, setFollowUpCount] = useState(0);
   const searchInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -57,6 +54,58 @@ export function AdminShell({
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, []);
+
+  useEffect(() => {
+    const supabase = createClient();
+    if (!supabase) return;
+
+    let mounted = true;
+    (async () => {
+      const { data: userData } = await supabase.auth.getUser();
+      if (mounted && userData.user?.email) {
+        setAdminEmail(userData.user.email);
+      }
+
+      const { count: unread } = await supabase
+        .from("contact_messages")
+        .select("id", { count: "exact", head: true })
+        .eq("is_read", false);
+      if (mounted && typeof unread === "number") {
+        setUnreadCount(unread);
+      }
+
+      const sevenDaysAgo = new Date(
+        Date.now() - 7 * 24 * 60 * 60 * 1000
+      ).toISOString();
+      const { count: due } = await supabase
+        .from("job_applications")
+        .select("id", { count: "exact", head: true })
+        .eq("status", "applied")
+        .lte("applied_at", sevenDaysAgo);
+      if (mounted && typeof due === "number") {
+        setFollowUpCount(due);
+      }
+    })();
+
+    return () => {
+      mounted = false;
+    };
+  }, [pathname]);
+
+  async function handleLogout() {
+    const supabase = createClient();
+    if (supabase) await supabase.auth.signOut();
+    window.location.href = "/admin/login";
+  }
+
+  const isPortfolioMainActive =
+    pathname === "/admin/portfolio" && currentTab !== "cv";
+  const isCvActive = pathname === "/admin/portfolio" && currentTab === "cv";
+  const isInboxActive = pathname === "/admin/inbox";
+  const isApplicationsActive = pathname === "/admin";
+  const isSettingsActive = pathname === "/admin/settings";
+
+  const hasAlerts = unreadCount > 0 || followUpCount > 0;
 
   const renderSidebar = (isMobile = false) => {
     const isCollapsed = !isMobile && collapsed;
@@ -107,7 +156,7 @@ export function AdminShell({
           )}
         </div>
 
-        {/* Scrollable Nav Area (overflow-y-auto & overflow-x-auto) */}
+        {/* Scrollable Nav Area */}
         <nav className="flex-1 overflow-y-auto overflow-x-auto px-3 py-5 space-y-6">
           <div className="space-y-1">
             {!isCollapsed && (
@@ -115,38 +164,51 @@ export function AdminShell({
                 Main
               </p>
             )}
-            {MAIN_NAV.map((item) => {
-              const Icon = item.icon;
-              const active =
-                item.href === "/admin"
-                  ? pathname === "/admin"
-                  : pathname.startsWith(item.href);
-              return (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  onClick={() => setMobileOpen(false)}
-                  title={isCollapsed ? item.label : undefined}
+            <Link
+              href="/admin"
+              onClick={() => setMobileOpen(false)}
+              title={isCollapsed ? "Lamaran" : undefined}
+              className={cn(
+                "flex items-center rounded-xl px-2.5 py-2 text-[13px] transition-colors whitespace-nowrap",
+                isCollapsed ? "justify-center" : "justify-between",
+                isApplicationsActive
+                  ? "bg-white border border-border-soft font-semibold text-ink shadow-2xs"
+                  : "text-ink-muted hover:bg-white/70 hover:text-ink font-medium"
+              )}
+            >
+              <span className="flex items-center gap-2.5">
+                <CheckCircle2
                   className={cn(
-                    "flex items-center rounded-xl px-2.5 py-2 text-[13px] transition-colors whitespace-nowrap",
-                    isCollapsed ? "justify-center" : "justify-between",
-                    active
-                      ? "bg-white border border-border-soft font-semibold text-ink shadow-2xs"
-                      : "text-ink-muted hover:bg-white/70 hover:text-ink font-medium"
+                    "h-4 w-4 shrink-0",
+                    isApplicationsActive ? "text-brand-orange" : "text-ink-subtle"
                   )}
-                >
-                  <span className="flex items-center gap-2.5">
-                    <Icon
-                      className={cn(
-                        "h-4 w-4 shrink-0",
-                        active ? "text-brand-orange" : "text-ink-subtle"
-                      )}
-                    />
-                    {!isCollapsed && item.label}
-                  </span>
-                </Link>
-              );
-            })}
+                />
+                {!isCollapsed && "Lamaran"}
+              </span>
+            </Link>
+
+            <Link
+              href="/admin/portfolio"
+              onClick={() => setMobileOpen(false)}
+              title={isCollapsed ? "Portfolio CMS" : undefined}
+              className={cn(
+                "flex items-center rounded-xl px-2.5 py-2 text-[13px] transition-colors whitespace-nowrap",
+                isCollapsed ? "justify-center" : "justify-between",
+                isPortfolioMainActive
+                  ? "bg-white border border-border-soft font-semibold text-ink shadow-2xs"
+                  : "text-ink-muted hover:bg-white/70 hover:text-ink font-medium"
+              )}
+            >
+              <span className="flex items-center gap-2.5">
+                <Layers
+                  className={cn(
+                    "h-4 w-4 shrink-0",
+                    isPortfolioMainActive ? "text-brand-orange" : "text-ink-subtle"
+                  )}
+                />
+                {!isCollapsed && "Portfolio CMS"}
+              </span>
+            </Link>
           </div>
 
           <div className="space-y-1">
@@ -155,41 +217,56 @@ export function AdminShell({
                 Records
               </p>
             )}
-            {RECORDS_NAV.map((item) => {
-              const Icon = item.icon;
-              const active =
-                item.href === "/admin/inbox" && pathname === "/admin/inbox";
-              return (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  onClick={() => setMobileOpen(false)}
-                  title={isCollapsed ? item.label : undefined}
+            <Link
+              href="/admin/inbox"
+              onClick={() => setMobileOpen(false)}
+              title={isCollapsed ? "Inbox Pesan" : undefined}
+              className={cn(
+                "flex items-center rounded-xl px-2.5 py-2 text-[13px] transition-colors whitespace-nowrap",
+                isCollapsed ? "justify-center" : "justify-between",
+                isInboxActive
+                  ? "bg-white border border-border-soft font-semibold text-ink shadow-2xs"
+                  : "text-ink-muted hover:bg-white/70 hover:text-ink font-medium"
+              )}
+            >
+              <span className="flex items-center gap-2.5">
+                <Mail
                   className={cn(
-                    "flex items-center rounded-xl px-2.5 py-2 text-[13px] transition-colors whitespace-nowrap",
-                    isCollapsed ? "justify-center" : "justify-between",
-                    active
-                      ? "bg-white border border-border-soft font-semibold text-ink shadow-2xs"
-                      : "text-ink-muted hover:bg-white/70 hover:text-ink font-medium"
+                    "h-4 w-4 shrink-0",
+                    isInboxActive ? "text-brand-orange" : "text-ink-subtle"
                   )}
-                >
-                  <span className="flex items-center gap-2.5">
-                    <Icon
-                      className={cn(
-                        "h-4 w-4 shrink-0",
-                        active ? "text-brand-orange" : "text-ink-subtle"
-                      )}
-                    />
-                    {!isCollapsed && item.label}
-                  </span>
-                  {!isCollapsed && item.badge && (
-                    <span className="rounded-full bg-brand-orange px-1.5 py-0.5 text-[9.5px] font-bold text-white">
-                      {item.badge}
-                    </span>
+                />
+                {!isCollapsed && "Inbox Pesan"}
+              </span>
+              {!isCollapsed && unreadCount > 0 && (
+                <span className="rounded-full bg-brand-orange px-1.5 py-0.5 text-[9.5px] font-bold text-white">
+                  {unreadCount}
+                </span>
+              )}
+            </Link>
+
+            <Link
+              href="/admin/portfolio?tab=cv"
+              onClick={() => setMobileOpen(false)}
+              title={isCollapsed ? "File CV ATS" : undefined}
+              className={cn(
+                "flex items-center rounded-xl px-2.5 py-2 text-[13px] transition-colors whitespace-nowrap",
+                isCollapsed ? "justify-center" : "justify-between",
+                isCvActive
+                  ? "bg-white border border-border-soft font-semibold text-ink shadow-2xs"
+                  : "text-ink-muted hover:bg-white/70 hover:text-ink font-medium"
+              )}
+            >
+              <span className="flex items-center gap-2.5">
+                <FileBadge
+                  className={cn(
+                    "h-4 w-4 shrink-0",
+                    isCvActive ? "text-brand-orange" : "text-ink-subtle"
                   )}
-                </Link>
-              );
-            })}
+                />
+                {!isCollapsed && "File CV ATS"}
+              </span>
+            </Link>
           </div>
 
           <div className="space-y-1 border-t border-border-soft pt-4">
@@ -205,7 +282,7 @@ export function AdminShell({
               className={cn(
                 "flex items-center gap-2.5 rounded-xl px-2.5 py-2 text-[13px] transition-colors whitespace-nowrap",
                 isCollapsed && "justify-center",
-                pathname === "/admin/settings"
+                isSettingsActive
                   ? "bg-white border border-border-soft font-semibold text-ink"
                   : "text-ink-muted hover:bg-white/70 hover:text-ink font-medium"
               )}
@@ -213,9 +290,7 @@ export function AdminShell({
               <Settings
                 className={cn(
                   "h-4 w-4 shrink-0",
-                  pathname === "/admin/settings"
-                    ? "text-brand-orange"
-                    : "text-ink-subtle"
+                  isSettingsActive ? "text-brand-orange" : "text-ink-subtle"
                 )}
               />
               {!isCollapsed && "Pengaturan Email"}
@@ -251,7 +326,7 @@ export function AdminShell({
                 <div className="min-w-0">
                   <p className="truncate text-xs font-bold text-ink">Adi Rizki</p>
                   <p className="truncate text-[10px] text-ink-subtle">
-                    halo@domainlu.com
+                    {adminEmail || "Belum login"}
                   </p>
                 </div>
               )}
@@ -261,17 +336,18 @@ export function AdminShell({
             )}
           </Link>
 
-          <Link
-            href="/admin/login"
+          <button
+            type="button"
+            onClick={handleLogout}
             title={isCollapsed ? "Keluar" : undefined}
             className={cn(
-              "flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs font-medium text-ink-subtle hover:bg-white hover:text-ink transition-colors",
+              "flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs font-medium text-ink-subtle hover:bg-white hover:text-ink transition-colors cursor-pointer",
               isCollapsed && "justify-center"
             )}
           >
             <LogOut className="h-3.5 w-3.5 shrink-0" />
             {!isCollapsed && "Keluar"}
-          </Link>
+          </button>
         </div>
       </div>
     );
@@ -279,7 +355,6 @@ export function AdminShell({
 
   return (
     <div className="flex min-h-screen w-full bg-white">
-      {/* Desktop Sticky Flush Sidebar (NO outer rounded frame!) */}
       <aside
         className={cn(
           "hidden lg:block sticky top-0 h-screen shrink-0 border-r border-border-soft bg-surface-soft transition-[width] duration-200",
@@ -289,7 +364,6 @@ export function AdminShell({
         {renderSidebar(false)}
       </aside>
 
-      {/* Mobile Drawer */}
       <AnimatePresence>
         {mobileOpen && (
           <>
@@ -313,9 +387,7 @@ export function AdminShell({
         )}
       </AnimatePresence>
 
-      {/* Full-Width Workspace */}
       <div className="flex flex-1 flex-col min-w-0 bg-white">
-        {/* Sticky Top Header */}
         <header className="sticky top-0 z-30 flex h-16 shrink-0 items-center justify-between gap-4 border-b border-border-soft bg-white/95 backdrop-blur-sm px-4 sm:px-6 lg:px-8">
           <div className="flex items-center gap-3">
             <button
@@ -346,7 +418,6 @@ export function AdminShell({
             </div>
           </div>
 
-          {/* Search */}
           <div className="flex flex-1 max-w-md items-center gap-2 rounded-lg border border-border-soft bg-surface-soft px-3 h-9 focus-within:bg-white focus-within:ring-2 focus-within:ring-brand-orange/20">
             <Search className="h-3.5 w-3.5 shrink-0 text-ink-subtle" />
             <input
@@ -361,7 +432,6 @@ export function AdminShell({
             </span>
           </div>
 
-          {/* Right Action Icons */}
           <div className="relative flex items-center gap-2">
             <Link
               href="/admin/settings"
@@ -377,7 +447,9 @@ export function AdminShell({
               aria-label="Notifications"
             >
               <Bell className="h-4 w-4" />
-              <span className="absolute right-1.5 top-1.5 h-1.5 w-1.5 rounded-full bg-brand-orange" />
+              {hasAlerts && (
+                <span className="absolute right-1.5 top-1.5 h-1.5 w-1.5 rounded-full bg-brand-orange" />
+              )}
             </button>
 
             <AnimatePresence>
@@ -399,29 +471,64 @@ export function AdminShell({
                       Tutup
                     </button>
                   </div>
-                  <div className="rounded-lg bg-brand-orange-soft/60 p-2.5 text-[11px] space-y-0.5">
-                    <p className="font-semibold text-ink">1 Lamaran Perlu Follow-Up</p>
-                    <p className="text-ink-muted">PT Digital Nusantara sudah 8 hari belum dibalas.</p>
-                  </div>
-                  <Link
-                    href="/admin/inbox"
-                    onClick={() => setShowNotif(false)}
-                    className="block rounded-lg p-2.5 text-[11px] hover:bg-surface-soft space-y-0.5"
-                  >
-                    <p className="font-semibold text-ink">2 Pesan Baru di Inbox</p>
-                    <p className="text-ink-muted">Rina (HRD Studio Sukabumi) &amp; Budi Santoso.</p>
-                  </Link>
+                  {!hasAlerts ? (
+                    <p className="p-2 text-[11px] text-ink-subtle">
+                      Tidak ada notifikasi baru.
+                    </p>
+                  ) : (
+                    <>
+                      {followUpCount > 0 && (
+                        <Link
+                          href="/admin"
+                          onClick={() => setShowNotif(false)}
+                          className="block rounded-lg bg-brand-orange-soft/60 p-2.5 text-[11px] space-y-0.5"
+                        >
+                          <p className="font-semibold text-ink">
+                            {followUpCount} Lamaran Perlu Follow-Up
+                          </p>
+                          <p className="text-ink-muted">
+                            Sudah lebih dari 7 hari sejak dikirim.
+                          </p>
+                        </Link>
+                      )}
+                      {unreadCount > 0 && (
+                        <Link
+                          href="/admin/inbox"
+                          onClick={() => setShowNotif(false)}
+                          className="block rounded-lg p-2.5 text-[11px] hover:bg-surface-soft space-y-0.5"
+                        >
+                          <p className="font-semibold text-ink">
+                            {unreadCount} Pesan Belum Dibaca
+                          </p>
+                          <p className="text-ink-muted">
+                            Klik untuk membuka Inbox Pesan.
+                          </p>
+                        </Link>
+                      )}
+                    </>
+                  )}
                 </motion.div>
               )}
             </AnimatePresence>
           </div>
         </header>
 
-        {/* Full-Width Page Content */}
         <main className="flex-1 w-full p-4 sm:p-6 lg:p-8 min-w-0">
           {children}
         </main>
       </div>
     </div>
+  );
+}
+
+export function AdminShell(props: {
+  children: React.ReactNode;
+  searchQuery?: string;
+  onSearchChange?: (q: string) => void;
+}) {
+  return (
+    <Suspense fallback={<div className="min-h-screen bg-white" />}>
+      <AdminShellInner {...props} />
+    </Suspense>
   );
 }

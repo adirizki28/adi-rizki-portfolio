@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useMemo, useEffect } from "react";
+import { useState, useMemo, useEffect, useCallback } from "react";
+import Link from "next/link";
 import {
   Kanban,
   Table2,
@@ -9,35 +10,29 @@ import {
   Mail,
   Paperclip,
   AlertCircle,
-  Check,
   MoreVertical,
   Send,
   RotateCcw,
+  Loader2,
 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { AdminShell } from "@/components/admin/admin-shell";
 import { EmailComposerModal } from "@/components/admin/email-composer-modal";
 import { ApplicationModal } from "@/components/admin/application-modal";
 import { ToastBanner, type ToastMessage } from "@/components/admin/toast-banner";
-import {
-  initialApplications,
-  type ApplicationStatus,
-  type JobApplication,
-} from "@/data/admin-seed";
+import { createClient } from "@/lib/supabase/client";
+import type { ApplicationStatus, JobApplication } from "@/data/admin-seed";
 import { cn } from "@/lib/utils";
-
-const STORAGE_KEY = "adi_admin_applications_v1";
 
 const COLUMNS: Array<{
   id: string;
   label: string;
   statuses: ApplicationStatus[];
-  defaultStatus: ApplicationStatus;
 }> = [
-  { id: "saved", label: "Saved", statuses: ["saved"], defaultStatus: "saved" },
-  { id: "applied", label: "Applied / Sent", statuses: ["applied"], defaultStatus: "applied" },
-  { id: "selection", label: "Interview / Test", statuses: ["interview", "test"], defaultStatus: "interview" },
-  { id: "done", label: "Offer / Selesai", statuses: ["offer", "rejected"], defaultStatus: "offer" },
+  { id: "saved", label: "Saved", statuses: ["saved"] },
+  { id: "applied", label: "Applied / Sent", statuses: ["applied"] },
+  { id: "selection", label: "Interview / Test", statuses: ["interview", "test"] },
+  { id: "done", label: "Offer / Selesai", statuses: ["offer", "rejected"] },
 ];
 
 const CARD_PALETTES: Record<
@@ -51,6 +46,36 @@ const CARD_PALETTES: Record<
   offer: { bg: "#ECF7FC", border: "#D3ECF6", text: "#14637D", dot: "#1B7E9E", emptyDot: "#B5DEEC" },
   rejected: { bg: "#FFFFFF", border: "#E6E4DF", text: "#4A4945", dot: "#8A8882", emptyDot: "#DDDAD3" },
 };
+
+function mapRow(row: Record<string, unknown>): JobApplication {
+  const cvVersion: "id" | "en" = row.cv_version === "en" ? "en" : "id";
+  const workType = (row.work_type as JobApplication["workType"]) || "On-site";
+  return {
+    id: String(row.id),
+    company: String(row.company || ""),
+    role: String(row.role || ""),
+    workType,
+    location: String(row.location || "Indonesia"),
+    hrName: String(row.hr_name || ""),
+    hrEmail: String(row.hr_email || ""),
+    jobUrl: row.job_url ? String(row.job_url) : undefined,
+    status: (row.status as ApplicationStatus) || "saved",
+    cvVersion,
+    highlightedSlugs: Array.isArray(row.highlighted_slugs)
+      ? (row.highlighted_slugs as string[])
+      : [],
+    note: String(row.note || ""),
+    progress: typeof row.progress === "number" ? row.progress : 30,
+    appliedAt: row.applied_at ? String(row.applied_at).slice(0, 10) : null,
+    tags: [
+      `#${workType.toLowerCase().replace(/\s+/g, "-")}`,
+      `#CV_ATS_${cvVersion.toUpperCase()}`,
+    ],
+    msgCount: 0,
+    attachCount: 1,
+    createdAt: row.created_at ? String(row.created_at) : undefined,
+  };
+}
 
 function DotProgress({
   progress,
@@ -86,8 +111,9 @@ function isFollowUpDue(app: JobApplication) {
 }
 
 export default function AdminDashboardPage() {
-  const [apps, setApps] = useState<JobApplication[]>(initialApplications);
-  const [hydrated, setHydrated] = useState(false);
+  const [apps, setApps] = useState<JobApplication[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const [view, setView] = useState<"board" | "table">("board");
   const [statusFilter, setStatusFilter] = useState<"all" | ApplicationStatus>("all");
   const [workTypeFilter, setWorkTypeFilter] = useState<string>("all");
@@ -102,29 +128,41 @@ export default function AdminDashboardPage() {
   const [editingApp, setEditingApp] = useState<JobApplication | null>(null);
   const [toast, setToast] = useState<ToastMessage | null>(null);
 
-  useEffect(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY);
-      if (saved) setApps(JSON.parse(saved));
-    } catch {
-      // ignore storage errors
-    } finally {
-      setHydrated(true);
+  const notify = useCallback((text: string, type: "success" | "error" = "success") => {
+    setToast({ id: Date.now(), text, type });
+  }, []);
+
+  const loadApplications = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    const supabase = createClient();
+    if (!supabase) {
+      setError("Supabase belum dikonfigurasi di .env.local.");
+      setLoading(false);
+      return;
     }
+
+    const { data, error: fetchError } = await supabase
+      .from("job_applications")
+      .select("*")
+      .order("created_at", { ascending: false });
+
+    if (fetchError) {
+      setError(
+        fetchError.message.includes("permission") || fetchError.code === "42501"
+          ? "Akses ditolak. Silakan login terlebih dahulu sebagai admin di /admin/login."
+          : `Gagal memuat data lamaran: ${fetchError.message}`
+      );
+      setApps([]);
+    } else {
+      setApps((data || []).map((r) => mapRow(r as Record<string, unknown>)));
+    }
+    setLoading(false);
   }, []);
 
   useEffect(() => {
-    if (!hydrated) return;
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(apps));
-    } catch {
-      // ignore storage errors
-    }
-  }, [apps, hydrated]);
-
-  function notify(text: string, type: "success" | "error" = "success") {
-    setToast({ id: Date.now(), text, type });
-  }
+    loadApplications();
+  }, [loadApplications]);
 
   const filtered = useMemo(() => {
     return apps.filter((a) => {
@@ -155,77 +193,103 @@ export default function AdminDashboardPage() {
     setFollowUpOnly(false);
   }
 
-  function handleSaveApp(saved: JobApplication) {
-    setApps((prev) => {
-      const exists = prev.some((a) => a.id === saved.id);
-      if (exists) return prev.map((a) => (a.id === saved.id ? saved : a));
-      return [saved, ...prev];
-    });
-    notify(
-      appModalMode === "create"
-        ? `Lamaran "${saved.company}" ditambahkan.`
-        : `Lamaran "${saved.company}" diperbarui.`
-    );
+  async function handleSaveApp(saved: JobApplication) {
+    const supabase = createClient();
+    if (!supabase) return notify("Supabase belum dikonfigurasi.", "error");
+
+    const dbPayload = {
+      company: saved.company,
+      role: saved.role,
+      work_type: saved.workType,
+      location: saved.location,
+      hr_name: saved.hrName,
+      hr_email: saved.hrEmail,
+      status: saved.status,
+      cv_version: saved.cvVersion,
+      highlighted_slugs: saved.highlightedSlugs,
+      note: saved.note,
+      progress: saved.progress,
+      applied_at: saved.appliedAt ? new Date(saved.appliedAt).toISOString() : null,
+    };
+
+    if (appModalMode === "edit") {
+      const { error: err } = await supabase
+        .from("job_applications")
+        .update(dbPayload)
+        .eq("id", saved.id);
+      if (err) return notify(`Gagal update: ${err.message}`, "error");
+      notify(`Lamaran "${saved.company}" diperbarui.`);
+    } else {
+      const { error: err } = await supabase
+        .from("job_applications")
+        .insert([dbPayload]);
+      if (err) return notify(`Gagal menambah: ${err.message}`, "error");
+      notify(`Lamaran "${saved.company}" ditambahkan ke Supabase.`);
+    }
+    loadApplications();
   }
 
-  function handleDeleteApp(id: string) {
-    setApps((prev) => prev.filter((a) => a.id !== id));
-    notify("Lamaran berhasil dihapus.");
+  async function handleDeleteApp(id: string) {
+    const supabase = createClient();
+    if (!supabase) return;
+    const { error: err } = await supabase
+      .from("job_applications")
+      .delete()
+      .eq("id", id);
+    if (err) return notify(`Gagal menghapus: ${err.message}`, "error");
+    notify("Lamaran berhasil dihapus dari Supabase.");
+    loadApplications();
   }
 
-  function handleSentEmail(payload: {
+  async function handleSentEmail(payload: {
     company: string;
     role: string;
     hrEmail: string;
     locale: "id" | "en";
     selectedSlugs: string[];
   }) {
-    const today = new Date().toISOString().slice(0, 10);
-    setApps((prev) => {
-      const exists = prev.find(
-        (a) =>
-          a.company.toLowerCase() === payload.company.toLowerCase() &&
-          a.role.toLowerCase() === payload.role.toLowerCase()
-      );
-      if (exists) {
-        return prev.map((a) =>
-          a.id === exists.id
-            ? {
-                ...a,
-                status: "applied",
-                cvVersion: payload.locale,
-                hrEmail: payload.hrEmail,
-                highlightedSlugs: payload.selectedSlugs,
-                appliedAt: today,
-                note: "Terkirim via Resend",
-                progress: Math.max(a.progress, 60),
-                msgCount: a.msgCount + 1,
-                tags: ["#smtp-sent", `#CV_ATS_${payload.locale.toUpperCase()}`],
-              }
-            : a
-        );
-      }
-      const created: JobApplication = {
-        id: `app-${Date.now()}`,
-        company: payload.company,
-        role: payload.role,
-        workType: payload.locale === "en" ? "Remote Global" : "On-site",
-        location: payload.locale === "en" ? "Remote" : "Sukabumi",
-        hrName: "",
-        hrEmail: payload.hrEmail,
-        status: "applied",
-        cvVersion: payload.locale,
-        highlightedSlugs: payload.selectedSlugs,
-        note: "Terkirim via Resend",
-        progress: 60,
-        appliedAt: today,
-        tags: ["#smtp-sent", `#CV_ATS_${payload.locale.toUpperCase()}`],
-        msgCount: 1,
-        attachCount: 2,
-      };
-      return [created, ...prev];
-    });
-    notify(`Email lamaran untuk ${payload.company} diproses & status jadi Applied.`);
+    const supabase = createClient();
+    if (!supabase) return;
+    const nowIso = new Date().toISOString();
+    const existing = apps.find(
+      (a) =>
+        a.company.toLowerCase() === payload.company.toLowerCase() &&
+        a.role.toLowerCase() === payload.role.toLowerCase()
+    );
+
+    if (existing) {
+      await supabase
+        .from("job_applications")
+        .update({
+          status: "applied",
+          cv_version: payload.locale,
+          hr_email: payload.hrEmail,
+          highlighted_slugs: payload.selectedSlugs,
+          applied_at: nowIso,
+          note: "Terkirim via Resend",
+          progress: Math.max(existing.progress, 60),
+        })
+        .eq("id", existing.id);
+    } else {
+      await supabase.from("job_applications").insert([
+        {
+          company: payload.company,
+          role: payload.role,
+          work_type: payload.locale === "en" ? "Remote Global" : "On-site",
+          location: payload.locale === "en" ? "Remote" : "Sukabumi",
+          hr_name: "",
+          hr_email: payload.hrEmail,
+          status: "applied",
+          cv_version: payload.locale,
+          highlighted_slugs: payload.selectedSlugs,
+          note: "Terkirim via Resend",
+          progress: 60,
+          applied_at: nowIso,
+        },
+      ]);
+    }
+    notify(`Email lamaran untuk ${payload.company} terkirim & dicatat di Supabase.`);
+    loadApplications();
   }
 
   return (
@@ -239,7 +303,7 @@ export default function AdminDashboardPage() {
                 Lamaran Kerja
               </h1>
               <p className="text-xs text-ink-subtle">
-                {apps.length} total lamaran •{" "}
+                {apps.length} data real Supabase •{" "}
                 {apps.filter((a) => isFollowUpDue(a)).length} perlu follow-up
               </p>
             </div>
@@ -373,8 +437,55 @@ export default function AdminDashboardPage() {
           )}
         </AnimatePresence>
 
-        {/* Empty State */}
-        {filtered.length === 0 ? (
+        {/* Loading / Error / Empty states */}
+        {loading ? (
+          <div className="flex items-center justify-center gap-2 py-20 text-xs font-medium text-ink-subtle">
+            <Loader2 className="h-4 w-4 animate-spin text-brand-orange" />
+            Memuat data lamaran dari Supabase...
+          </div>
+        ) : error ? (
+          <div className="rounded-xl border border-red-200 bg-red-50/70 p-6 text-center space-y-3">
+            <p className="text-sm font-semibold text-red-700">{error}</p>
+            <Link
+              href="/admin/login"
+              className="inline-flex rounded-lg bg-ink px-4 py-2 text-xs font-semibold text-white"
+            >
+              Ke Halaman Login Admin
+            </Link>
+          </div>
+        ) : apps.length === 0 ? (
+          <div className="rounded-xl border border-dashed border-border-soft bg-surface-soft/50 py-16 text-center space-y-3">
+            <p className="text-sm font-semibold text-ink">
+              Belum ada data lamaran di Supabase.
+            </p>
+            <p className="text-xs text-ink-subtle">
+              Klik tombol di bawah untuk menambahkan lamaran pertama atau kirim email langsung.
+            </p>
+            <div className="flex items-center justify-center gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => {
+                  setEditingApp(null);
+                  setAppModalMode("create");
+                  setAppModalOpen(true);
+                }}
+                className="rounded-lg border border-border-soft bg-white px-4 py-2 text-xs font-semibold text-ink cursor-pointer"
+              >
+                + Tambah Lamaran
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setEmailTarget(null);
+                  setComposerOpen(true);
+                }}
+                className="rounded-lg bg-ink px-4 py-2 text-xs font-semibold text-white cursor-pointer"
+              >
+                Kirim Email
+              </button>
+            </div>
+          </div>
+        ) : filtered.length === 0 ? (
           <div className="rounded-xl border border-dashed border-border-soft bg-surface-soft/50 py-16 text-center space-y-3">
             <p className="text-sm font-semibold text-ink">
               Tidak ada lamaran yang cocok dengan filter ini.
@@ -388,7 +499,6 @@ export default function AdminDashboardPage() {
             </button>
           </div>
         ) : view === "board" ? (
-          /* 4-Column Full-Width Kanban Board */
           <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4 items-start">
             {COLUMNS.map((col) => {
               const colApps = filtered.filter((a) =>
@@ -459,33 +569,10 @@ export default function AdminDashboardPage() {
                             {app.company} — {app.role}
                           </h3>
 
-                          {app.checklist && (
-                            <ul className="space-y-1.5">
-                              {app.checklist.map((item) => (
-                                <li
-                                  key={item.label}
-                                  className="flex items-center gap-2 text-[10.5px] font-medium"
-                                  style={{ color: item.done ? pal.text : "#6b6a6e" }}
-                                >
-                                  <span
-                                    className="flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-full"
-                                    style={{
-                                      backgroundColor: item.done ? pal.dot : "rgba(255,255,255,0.8)",
-                                      border: item.done ? "none" : `1px solid ${pal.emptyDot}`,
-                                    }}
-                                  >
-                                    {item.done && <Check className="h-2 w-2 text-white" />}
-                                  </span>
-                                  {item.label}
-                                </li>
-                              ))}
-                            </ul>
-                          )}
-
                           {due && (
                             <div className="flex items-center gap-1.5 rounded-lg bg-white/85 px-2.5 py-1.5 text-[10px] font-semibold text-[#D94814]">
                               <AlertCircle className="h-3 w-3 shrink-0" />
-                              {app.note}
+                              Perlu Follow-Up (&gt;7 hari)
                             </div>
                           )}
 
@@ -512,7 +599,7 @@ export default function AdminDashboardPage() {
                             <div className="flex items-center gap-1.5">
                               <span className="inline-flex items-center gap-1 rounded bg-white/85 px-1.5 py-0.5 text-[9.5px] font-semibold" style={{ color: pal.text }}>
                                 <Mail className="h-2.5 w-2.5" />
-                                {app.msgCount}
+                                {app.hrEmail ? "1" : "0"}
                               </span>
                               <span className="inline-flex items-center gap-1 rounded bg-white/85 px-1.5 py-0.5 text-[9.5px] font-semibold" style={{ color: pal.text }}>
                                 <Paperclip className="h-2.5 w-2.5" />
@@ -529,7 +616,6 @@ export default function AdminDashboardPage() {
             })}
           </div>
         ) : (
-          /* Clean Full-Width Table View */
           <div className="space-y-4">
             <div className="flex flex-wrap gap-1.5">
               {(["all", "saved", "applied", "test", "interview", "offer", "rejected"] as const).map(

@@ -16,6 +16,9 @@ export function Footer() {
   const [status, setStatus] = useState<"idle" | "sending" | "sent" | "error">("idle");
   const [feedback, setFeedback] = useState("");
 
+  const cvFileName = locale === "en" ? "CV_ATS_EN.pdf" : "CV_ATS_ID.pdf";
+  const cvHref = `/cv/${cvFileName}`;
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setStatus("sending");
@@ -35,8 +38,8 @@ export function Footer() {
             ? "Pesan berhasil dikirim dan tersimpan di database."
             : "Message sent and saved to the database."
           : locale === "id"
-            ? "Pesan diterima (mode lokal — hubungkan Supabase untuk menyimpan pesan)."
-            : "Message received (local mode — connect Supabase to persist messages)."
+            ? "Pesan gagal disimpan karena Supabase belum terkonfigurasi."
+            : "Message could not be saved because Supabase is not configured."
       );
       setName("");
       setEmail("");
@@ -86,7 +89,7 @@ export function Footer() {
           </div>
 
           <div className="flex flex-wrap items-center justify-center gap-3">
-            <a href="#cv-link">
+            <a href={cvHref} download={cvFileName}>
               <Button variant="outline" size="default" className="hover:-translate-y-0.5">
                 <FileDown className="h-4 w-4" />
                 {locale === "id" ? "Unduh CV (PDF)" : "Download CV (PDF)"}
@@ -106,7 +109,6 @@ export function Footer() {
           </div>
         </div>
 
-        {/* Animated Inline Contact Form connected to Supabase */}
         <AnimatePresence>
           {showForm && (
             <motion.div

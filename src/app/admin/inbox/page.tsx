@@ -1,33 +1,86 @@
 "use client";
 
-import { useState } from "react";
-import { Send, Plus, CheckCircle2, Trash2, MailOpen } from "lucide-react";
+import { useState, useEffect, useCallback } from "react";
+import Link from "next/link";
+import { Send, Plus, CheckCircle2, Trash2, MailOpen, Loader2 } from "lucide-react";
 import { AdminShell } from "@/components/admin/admin-shell";
 import { EmailComposerModal } from "@/components/admin/email-composer-modal";
 import { ToastBanner, type ToastMessage } from "@/components/admin/toast-banner";
-import {
-  initialInbox,
-  type InboxMessage,
-  type JobApplication,
-} from "@/data/admin-seed";
+import { createClient } from "@/lib/supabase/client";
+import type { InboxMessage } from "@/data/admin-seed";
 import { cn } from "@/lib/utils";
 
-const STORAGE_KEY = "adi_admin_applications_v1";
+function formatTime(iso: string) {
+  try {
+    return new Date(iso).toLocaleString("id-ID", {
+      day: "2-digit",
+      month: "short",
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+  } catch {
+    return iso;
+  }
+}
 
 export default function AdminInboxPage() {
-  const [messages, setMessages] = useState<InboxMessage[]>(initialInbox);
+  const [messages, setMessages] = useState<InboxMessage[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const [filter, setFilter] = useState<"all" | "unread" | "read">("all");
-  const [selectedId, setSelectedId] = useState<string>(initialInbox[0].id);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const [composerOpen, setComposerOpen] = useState(false);
   const [toast, setToast] = useState<ToastMessage | null>(null);
 
-  function notify(text: string) {
-    setToast({ id: Date.now(), text });
-  }
+  const notify = useCallback((text: string, type: "success" | "error" = "success") => {
+    setToast({ id: Date.now(), text, type });
+  }, []);
+
+  const loadMessages = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    const supabase = createClient();
+    if (!supabase) {
+      setError("Supabase belum dikonfigurasi di .env.local.");
+      setLoading(false);
+      return;
+    }
+
+    const { data, error: fetchError } = await supabase
+      .from("contact_messages")
+      .select("*")
+      .order("created_at", { ascending: false });
+
+    if (fetchError) {
+      setError(
+        fetchError.message.includes("permission") || fetchError.code === "42501"
+          ? "Akses ditolak. Silakan login sebagai admin di /admin/login untuk melihat pesan."
+          : `Gagal memuat inbox: ${fetchError.message}`
+      );
+      setMessages([]);
+    } else {
+      const mapped: InboxMessage[] = (data || []).map((row) => ({
+        id: String(row.id),
+        name: String(row.name || ""),
+        email: String(row.email || ""),
+        subject: "Pesan dari Website Portfolio",
+        message: String(row.message || ""),
+        createdAt: String(row.created_at || ""),
+        isRead: Boolean(row.is_read),
+      }));
+      setMessages(mapped);
+      if (mapped.length > 0 && !selectedId) setSelectedId(mapped[0].id);
+    }
+    setLoading(false);
+  }, [selectedId]);
+
+  useEffect(() => {
+    loadMessages();
+  }, [loadMessages]);
 
   const filtered = messages.filter((m) => {
-    const matchSearch = `${m.name} ${m.subject} ${m.email}`
+    const matchSearch = `${m.name} ${m.email} ${m.message}`
       .toLowerCase()
       .includes(search.toLowerCase());
     const matchRead =
@@ -38,44 +91,51 @@ export default function AdminInboxPage() {
   const selected =
     filtered.find((m) => m.id === selectedId) || filtered[0] || null;
 
-  function toggleRead(id: string, isRead: boolean) {
+  async function toggleRead(id: string, isRead: boolean) {
+    const supabase = createClient();
+    if (!supabase) return;
+    const { error: err } = await supabase
+      .from("contact_messages")
+      .update({ is_read: isRead })
+      .eq("id", id);
+    if (err) return notify(`Gagal update status: ${err.message}`, "error");
     setMessages((prev) =>
       prev.map((m) => (m.id === id ? { ...m, isRead } : m))
     );
   }
 
-  function deleteMessage(id: string) {
+  async function deleteMessage(id: string) {
+    const supabase = createClient();
+    if (!supabase) return;
+    const { error: err } = await supabase
+      .from("contact_messages")
+      .delete()
+      .eq("id", id);
+    if (err) return notify(`Gagal menghapus: ${err.message}`, "error");
     setMessages((prev) => prev.filter((m) => m.id !== id));
-    notify("Pesan dihapus dari inbox.");
+    notify("Pesan dihapus dari Supabase.");
   }
 
-  function addSenderToApplications(msg: InboxMessage) {
-    try {
-      const existingRaw = localStorage.getItem(STORAGE_KEY);
-      const existing: JobApplication[] = existingRaw ? JSON.parse(existingRaw) : [];
-      const newApp: JobApplication = {
-        id: `app-${Date.now()}`,
+  async function addSenderToApplications(msg: InboxMessage) {
+    const supabase = createClient();
+    if (!supabase) return;
+    const { error: err } = await supabase.from("job_applications").insert([
+      {
         company: msg.name,
-        role: msg.subject,
-        workType: "On-site",
+        role: "UI/UX Designer",
+        work_type: "On-site",
         location: "Sukabumi",
-        hrName: msg.name.split(" ")[0],
-        hrEmail: msg.email,
+        hr_name: msg.name.split(" ")[0],
+        hr_email: msg.email,
         status: "saved",
-        cvVersion: "id",
-        highlightedSlugs: ["bms-wifi-connect", "keysha-kebaya"],
+        cv_version: "id",
+        highlighted_slugs: ["bms-wifi-connect", "keysha-kebaya"],
         note: "Ditambahkan dari Inbox Portfolio",
         progress: 50,
-        appliedAt: null,
-        tags: ["#from-inbox", "#CV_ATS_ID"],
-        msgCount: 1,
-        attachCount: 2,
-      };
-      localStorage.setItem(STORAGE_KEY, JSON.stringify([newApp, ...existing]));
-      notify(`"${msg.name}" berhasil ditambahkan ke Tracker Lamaran.`);
-    } catch {
-      notify("Gagal menyimpan ke penyimpanan lokal.");
-    }
+      },
+    ]);
+    if (err) return notify(`Gagal menambahkan: ${err.message}`, "error");
+    notify(`"${msg.name}" berhasil ditambahkan ke Tracker Lamaran di Supabase.`);
   }
 
   return (
@@ -85,7 +145,7 @@ export default function AdminInboxPage() {
           <div>
             <h1 className="text-xl font-bold text-ink">Inbox Pesan Portfolio</h1>
             <p className="text-xs text-ink-subtle">
-              Pesan masuk dari form footer website publik (tabel contact_messages Supabase).
+              Data real dari tabel <code className="font-semibold">contact_messages</code> Supabase.
             </p>
           </div>
           <div className="flex items-center gap-1.5">
@@ -113,13 +173,27 @@ export default function AdminInboxPage() {
           </div>
         </div>
 
-        {filtered.length === 0 ? (
+        {loading ? (
+          <div className="flex items-center justify-center gap-2 py-20 text-xs font-medium text-ink-subtle">
+            <Loader2 className="h-4 w-4 animate-spin text-brand-orange" />
+            Memuat pesan dari Supabase...
+          </div>
+        ) : error ? (
+          <div className="rounded-xl border border-red-200 bg-red-50/70 p-6 text-center space-y-3">
+            <p className="text-sm font-semibold text-red-700">{error}</p>
+            <Link
+              href="/admin/login"
+              className="inline-flex rounded-lg bg-ink px-4 py-2 text-xs font-semibold text-white"
+            >
+              Ke Halaman Login Admin
+            </Link>
+          </div>
+        ) : filtered.length === 0 ? (
           <div className="rounded-xl border border-dashed border-border-soft bg-surface-soft/50 py-16 text-center text-sm text-ink-muted">
-            Tidak ada pesan di kategori ini.
+            Belum ada pesan masuk di Supabase.
           </div>
         ) : (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-            {/* Left List */}
             <div className="lg:col-span-5 rounded-xl border border-border-soft bg-white divide-y divide-border-soft/70 overflow-hidden">
               {filtered.map((msg) => {
                 const active = msg.id === selected?.id;
@@ -129,7 +203,7 @@ export default function AdminInboxPage() {
                     type="button"
                     onClick={() => {
                       setSelectedId(msg.id);
-                      toggleRead(msg.id, true);
+                      if (!msg.isRead) toggleRead(msg.id, true);
                     }}
                     className={cn(
                       "w-full text-left px-5 py-4 transition-colors cursor-pointer space-y-1",
@@ -146,23 +220,22 @@ export default function AdminInboxPage() {
                         </strong>
                       </span>
                       <span className="shrink-0 text-[10px] text-ink-subtle">
-                        {msg.timeLabel}
+                        {formatTime(msg.createdAt)}
                       </span>
                     </div>
-                    <p className="truncate text-xs text-ink-muted">{msg.subject}</p>
+                    <p className="truncate text-xs text-ink-muted">{msg.message}</p>
                   </button>
                 );
               })}
             </div>
 
-            {/* Right Reader */}
             {selected && (
               <div className="lg:col-span-7 rounded-xl border border-border-soft bg-white p-6 space-y-5">
                 <div className="flex flex-wrap items-start justify-between gap-3 pb-4 border-b border-border-soft">
                   <div>
-                    <h2 className="text-lg font-bold text-ink">{selected.subject}</h2>
+                    <h2 className="text-lg font-bold text-ink">{selected.name}</h2>
                     <p className="text-xs text-ink-subtle mt-1">
-                      Dari: {selected.name} • {selected.email}
+                      {selected.email} • {formatTime(selected.createdAt)}
                     </p>
                   </div>
                   <div className="flex items-center gap-2">
@@ -243,11 +316,11 @@ export default function AdminInboxPage() {
                 appliedAt: null,
                 tags: [],
                 msgCount: 1,
-                attachCount: 2,
+                attachCount: 1,
               }
             : null
         }
-        onSent={() => notify("Balasan email diproses via SMTP Hostinger.")}
+        onSent={() => notify("Balasan email diproses via Resend.")}
       />
 
       <ToastBanner toast={toast} onClose={() => setToast(null)} />

@@ -1,10 +1,11 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { X, Send, Paperclip, Check, Eye, CheckCircle2 } from "lucide-react";
+import { X, Send, Paperclip, Check, Eye, CheckCircle2, ExternalLink } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { projectsData, type Locale } from "@/data/portfolio";
 import { buildApplicationSubject } from "@/lib/email-template";
+import { useModalLock } from "./use-modal-lock";
 import { cn } from "@/lib/utils";
 import type { JobApplication } from "@/data/admin-seed";
 
@@ -38,6 +39,7 @@ export function EmailComposerModal({
   const [showBannerPreview, setShowBannerPreview] = useState(false);
   const [status, setStatus] = useState<"idle" | "sending" | "sent" | "error">("idle");
   const [feedback, setFeedback] = useState("");
+  const modalRef = useModalLock(open, onClose);
 
   useEffect(() => {
     if (open) {
@@ -119,11 +121,16 @@ export function EmailComposerModal({
             className="absolute inset-0 bg-ink/30 backdrop-blur-[2px]"
           />
           <motion.div
+            ref={modalRef}
+            tabIndex={-1}
+            role="dialog"
+            aria-modal="true"
+            data-lenis-prevent
             initial={{ opacity: 0, y: 18, scale: 0.97 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 12, scale: 0.97 }}
             transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
-            className="relative z-10 w-full max-w-[640px] max-h-[90vh] overflow-y-auto rounded-3xl border border-border-soft bg-white p-6 md:p-7 shadow-xl"
+            className="relative z-10 w-full max-w-[640px] max-h-[90vh] overflow-y-auto overscroll-contain rounded-3xl border border-border-soft bg-white p-6 md:p-7 shadow-xl focus:outline-none"
           >
             {/* Header */}
             <div className="flex items-start justify-between gap-4 pb-4 border-b border-border-soft">
@@ -254,9 +261,15 @@ export function EmailComposerModal({
                       <p className="text-xs font-semibold text-ink">{cvFileName}</p>
                     </div>
                   </div>
-                  <span className="text-[10px] font-medium text-ink-muted">
-                    {locale === "id" ? "Versi Indonesia" : "English Version"}
-                  </span>
+                  <a
+                    href={`/cv/${cvFileName}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1 rounded-lg bg-white border border-brand-orange/25 px-2.5 py-1 text-[10.5px] font-semibold text-brand-orange hover:bg-brand-orange hover:text-white transition-colors"
+                  >
+                    Buka PDF
+                    <ExternalLink className="h-3 w-3" />
+                  </a>
                 </div>
 
                 {/* Case Study Selection */}

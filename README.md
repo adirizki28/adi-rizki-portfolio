@@ -1,36 +1,75 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Adi Rizki Kurniawan — UI/UX & Brand Portfolio
 
-## Getting Started
+Portofolio personal **Light Humanist Simple** (Bilingual **ID | EN**) yang dibangun dari desain Figma dengan fokus pada dua sisi: **kemudahan pengguna** dan **kerapian file untuk developer**.
 
-First, run the development server:
+## Tech Stack
+- **Framework:** Next.js (App Router, TypeScript)
+- **Styling:** Tailwind CSS v4 + **shadcn/ui Custom** (`Button`, `Badge`, `Card`)
+- **Database:** Supabase (`projects`, `experiences`, `faqs`, `contact_messages` + RLS)
+- **Font:** Plus Jakarta Sans (`next/font/google`)
+- **Hosting Target:** Hostinger (Node.js / VPS) via GitHub
+
+---
+
+## 1. Menjalankan Secara Lokal
 
 ```bash
+npm install
+cp .env.example .env.local
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Buka `http://localhost:3000`. Aplikasi tetap berjalan penuh menggunakan data seed bilingual lokal (`src/data/portfolio.ts`) meskipun kredensial Supabase belum diisi.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+---
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## 2. Setup Database Supabase
 
-## Learn More
+1. Buat project baru di [Supabase Dashboard](https://supabase.com/dashboard).
+2. Buka **SQL Editor** → salin & jalankan seluruh isi file [`supabase/schema.sql`](./supabase/schema.sql).
+3. Buka **Settings → API**, lalu isi `.env.local`:
+   ```env
+   NEXT_PUBLIC_SUPABASE_URL=https://<project-id>.supabase.co
+   NEXT_PUBLIC_SUPABASE_ANON_KEY=<anon-public-key>
+   ```
+4. Form **Kirim Pesan** di footer (`/api/contact`) otomatis menyimpan pesan masuk ke tabel `public.contact_messages`.
 
-To learn more about Next.js, take a look at the following resources:
+---
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## 3. Push ke GitHub Repository
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+```bash
+git remote add origin https://github.com/<username>/<repo-name>.git
+git branch -M main
+git push -u origin main
+```
 
-## Deploy on Vercel
+---
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+## 4. Deploy ke Hostinger
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+### Opsi A — Hostinger Node.js Web App (Business / Cloud)
+1. Hubungkan repository GitHub di **hPanel → Websites → Add Website → Node.js Apps**.
+2. Set Environment Variables:
+   - `NEXT_PUBLIC_SUPABASE_URL`
+   - `NEXT_PUBLIC_SUPABASE_ANON_KEY`
+   - `NEXT_PUBLIC_SITE_URL` (domain Anda)
+3. Build Command: `npm run build`
+4. Start Command: `npm run start`
+
+### Opsi B — Hostinger VPS (Ubuntu + PM2 + Nginx)
+```bash
+git clone https://github.com/<username>/<repo-name>.git
+cd <repo-name>
+npm install
+npm run build
+pm2 start npm --name "portfolio" -- start
+```
+Arahkan reverse proxy Nginx ke `http://localhost:3000`.
+
+---
+
+## Checklist Sebelum Melamar
+- [ ] Ganti `adirizkikurniawan@email.com` di `src/components/footer.tsx` dengan email aktif.
+- [ ] Masukkan file CV PDF ke `public/cv-adi-rizki.pdf` dan ubah href `#cv-link` menjadi `/cv-adi-rizki.pdf`.
+- [ ] Tambahkan screenshot proyek lainnya (**Desa Pasirsuren**, **Showroom Bati Jaya**, **THICKR**) ke `public/images/` dan isi properti `image` di `src/data/portfolio.ts`.

@@ -20,18 +20,27 @@ import {
 import {
   skillsList,
   processSteps,
-  projectsData,
-  experiencesData,
-  faqsData,
+  type ProjectItem,
+  type ExperienceItem,
+  type FaqItem,
 } from "@/data/portfolio";
 import { cn } from "@/lib/utils";
 
-export function HomeContent() {
+export function HomeContent({
+  projects,
+  experiences,
+  faqs,
+}: {
+  projects: ProjectItem[];
+  experiences: ExperienceItem[];
+  faqs: FaqItem[];
+}) {
   const { locale } = useLanguage();
   const [activeStep, setActiveStep] = useState(0);
   const [openFaq, setOpenFaq] = useState<number | null>(0);
 
-  const heroProjects = projectsData.slice(0, 4);
+  const featured = projects.filter((p) => p.featured);
+  const heroProjects = (featured.length > 0 ? featured : projects).slice(0, 6);
   const currentStep = processSteps[activeStep];
 
   return (
@@ -91,59 +100,61 @@ export function HomeContent() {
         </div>
 
         {/* Continuous Gliding Hero Preview Marquee ("animasi kayak melaju") */}
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.6, delay: 0.24, ease: EASE_HUMANIST }}
-          className="marquee-container relative mt-12 md:mt-14 w-full overflow-hidden py-2"
-        >
-          {/* Edge fade gradients */}
-          <div className="pointer-events-none absolute inset-y-0 left-0 z-10 w-10 sm:w-24 bg-gradient-to-r from-white to-transparent" />
-          <div className="pointer-events-none absolute inset-y-0 right-0 z-10 w-10 sm:w-24 bg-gradient-to-l from-white to-transparent" />
+        {heroProjects.length > 0 && (
+          <motion.div
+            initial={{ opacity: 0, y: 20 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.6, delay: 0.24, ease: EASE_HUMANIST }}
+            className="marquee-container relative mt-12 md:mt-14 w-full overflow-hidden py-2"
+          >
+            {/* Edge fade gradients */}
+            <div className="pointer-events-none absolute inset-y-0 left-0 z-10 w-10 sm:w-24 bg-gradient-to-r from-white to-transparent" />
+            <div className="pointer-events-none absolute inset-y-0 right-0 z-10 w-10 sm:w-24 bg-gradient-to-l from-white to-transparent" />
 
-          <div className="marquee-track gap-4 md:gap-5 pr-4 md:pr-5">
-            {[...heroProjects, ...heroProjects].map((project, i) => (
-              <Link
-                key={`${project.slug}-${i}`}
-                href={`/projects/${project.slug}`}
-                className="group block relative w-[240px] sm:w-[280px] md:w-[310px] shrink-0 overflow-hidden rounded-2xl border p-2 text-left transition-all duration-300 hover:-translate-y-1.5 hover:shadow-lg"
-                style={{
-                  backgroundColor: project.thumbBg,
-                  borderColor: project.thumbBorder,
-                }}
-              >
-                <div className="relative h-36 sm:h-40 md:h-44 w-full overflow-hidden rounded-xl bg-white/70">
-                  {project.image ? (
-                    <Image
-                      src={project.image}
-                      alt={project.title[locale]}
-                      fill
-                      className="object-cover object-top transition-transform duration-500 ease-out group-hover:scale-105"
-                    />
-                  ) : (
-                    <div className="flex h-full w-full flex-col items-center justify-center p-3 text-center">
-                      <span
-                        className="text-[11px] font-bold uppercase tracking-wider"
-                        style={{ color: project.thumbText }}
-                      >
-                        {project.title[locale]}
-                      </span>
-                      <span className="mt-1 text-[10px] text-ink-subtle">
-                        Diskominfosan
-                      </span>
-                    </div>
-                  )}
-                </div>
-                <div className="px-1.5 pt-2.5 pb-1 flex items-center justify-between gap-2">
-                  <span className="truncate text-xs font-semibold text-ink">
-                    {project.title[locale]}
-                  </span>
-                  <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-ink-subtle transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-brand-orange" />
-                </div>
-              </Link>
-            ))}
-          </div>
-        </motion.div>
+            <div className="marquee-track gap-4 md:gap-5 pr-4 md:pr-5">
+              {[...heroProjects, ...heroProjects].map((project, i) => (
+                <Link
+                  key={`${project.slug}-${i}`}
+                  href={`/projects/${project.slug}`}
+                  className="group block relative w-[250px] sm:w-[280px] md:w-[300px] shrink-0 overflow-hidden rounded-2xl border p-2 text-left transition-all duration-300 hover:-translate-y-1.5 hover:shadow-lg"
+                  style={{
+                    backgroundColor: project.thumbBg,
+                    borderColor: project.thumbBorder,
+                  }}
+                >
+                  <div className="relative aspect-[4/3] w-full overflow-hidden rounded-xl bg-white/70">
+                    {project.image ? (
+                      <Image
+                        src={project.image}
+                        alt={project.title[locale]}
+                        fill
+                        className="object-cover object-center transition-transform duration-500 ease-out group-hover:scale-105"
+                      />
+                    ) : (
+                      <div className="flex h-full w-full flex-col items-center justify-center p-3 text-center">
+                        <span
+                          className="text-[11px] font-bold uppercase tracking-wider"
+                          style={{ color: project.thumbText }}
+                        >
+                          {project.title[locale]}
+                        </span>
+                        <span className="mt-1 text-[10px] text-ink-subtle">
+                          {project.client}
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                  <div className="px-1.5 pt-2.5 pb-1 flex items-center justify-between gap-2">
+                    <span className="truncate text-xs font-semibold text-ink">
+                      {project.title[locale]}
+                    </span>
+                    <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-ink-subtle transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-brand-orange" />
+                  </div>
+                </Link>
+              ))}
+            </div>
+          </motion.div>
+        )}
 
         {/* Logoipsum Client Placeholder Marquee (swap easily later in logoipsum.tsx) */}
         <FadeInUp delay={0.1} className="mt-10 md:mt-12 space-y-5">
@@ -316,7 +327,15 @@ export function HomeContent() {
             </p>
           </FadeInUp>
 
-          <StickyProjectCards projects={projectsData} locale={locale} />
+          {projects.length === 0 ? (
+            <div className="rounded-2xl border border-dashed border-border-soft bg-white/70 py-14 px-6 text-center text-sm text-ink-muted">
+              {locale === "id"
+                ? "Belum ada proyek yang dipublikasikan. Tambahkan proyek melalui Dashboard Admin."
+                : "No published projects yet. Add projects via the Admin Dashboard."}
+            </div>
+          ) : (
+            <StickyProjectCards projects={projects} locale={locale} />
+          )}
 
           <FadeInUp delay={0.1} className="mt-10 text-center">
             <a href="#kontak">
@@ -338,35 +357,43 @@ export function HomeContent() {
             {locale === "id" ? "Pengalaman" : "Experience"}
           </h2>
         </FadeInUp>
-        <StaggerGrid staggerDelay={0.07} className="space-y-4">
-          {experiencesData.map((exp) => (
-            <StaggerItem key={exp.company}>
-              <motion.div
-                whileHover={{ x: 4 }}
-                transition={{ type: "spring", stiffness: 360, damping: 28 }}
-              >
-                <Card className="p-5 md:p-7 hover:border-[#d5d2ca] hover:shadow-xs grid grid-cols-1 md:grid-cols-12 gap-3 md:gap-6 items-start">
-                  <div className="md:col-span-5 space-y-1">
-                    <p className="text-xs font-semibold text-brand-orange">
-                      {exp.company}
-                    </p>
-                    <h3 className="text-lg md:text-xl font-bold text-ink">
-                      {exp.role[locale]}
-                    </h3>
-                  </div>
-                  <div className="md:col-span-7 space-y-1.5">
-                    <p className="text-sm leading-[1.6] text-ink-muted">
-                      {exp.description[locale]}
-                    </p>
-                    <p className="text-xs font-medium text-ink-subtle">
-                      {exp.period[locale]}
-                    </p>
-                  </div>
-                </Card>
-              </motion.div>
-            </StaggerItem>
-          ))}
-        </StaggerGrid>
+        {experiences.length === 0 ? (
+          <div className="rounded-2xl border border-dashed border-border-soft bg-surface-soft/50 py-10 px-6 text-center text-sm text-ink-muted">
+            {locale === "id"
+              ? "Belum ada data pengalaman. Tambahkan melalui Dashboard Admin."
+              : "No experience entries yet. Add them via the Admin Dashboard."}
+          </div>
+        ) : (
+          <StaggerGrid staggerDelay={0.07} className="space-y-4">
+            {experiences.map((exp, idx) => (
+              <StaggerItem key={`${exp.company}-${idx}`}>
+                <motion.div
+                  whileHover={{ x: 4 }}
+                  transition={{ type: "spring", stiffness: 360, damping: 28 }}
+                >
+                  <Card className="p-5 md:p-7 hover:border-[#d5d2ca] hover:shadow-xs grid grid-cols-1 md:grid-cols-12 gap-3 md:gap-6 items-start">
+                    <div className="md:col-span-5 space-y-1">
+                      <p className="text-xs font-semibold text-brand-orange">
+                        {exp.company}
+                      </p>
+                      <h3 className="text-lg md:text-xl font-bold text-ink">
+                        {exp.role[locale]}
+                      </h3>
+                    </div>
+                    <div className="md:col-span-7 space-y-1.5">
+                      <p className="text-sm leading-[1.6] text-ink-muted">
+                        {exp.description[locale]}
+                      </p>
+                      <p className="text-xs font-medium text-ink-subtle">
+                        {exp.period[locale]}
+                      </p>
+                    </div>
+                  </Card>
+                </motion.div>
+              </StaggerItem>
+            ))}
+          </StaggerGrid>
+        )}
       </section>
 
       {/* 5. FAQ ACCORDION with smooth AnimatePresence height reveal */}
@@ -379,51 +406,59 @@ export function HomeContent() {
             {locale === "id" ? "Pertanyaan Umum" : "Frequently Asked Questions"}
           </h2>
         </FadeInUp>
-        <div className="divide-y divide-border-soft border-t border-b border-border-soft">
-          {faqsData.map((faq, idx) => {
-            const isOpen = openFaq === idx;
-            return (
-              <div key={faq.question.id} className="py-5">
-                <button
-                  type="button"
-                  onClick={() => setOpenFaq(isOpen ? null : idx)}
-                  className="flex w-full items-center justify-between gap-4 text-left cursor-pointer group"
-                >
-                  <span className="text-sm md:text-[15px] font-medium text-ink group-hover:text-brand-orange transition-colors">
-                    {faq.question[locale]}
-                  </span>
-                  <motion.span
-                    animate={{ rotate: isOpen ? 45 : 0 }}
-                    transition={{ type: "spring", stiffness: 360, damping: 24 }}
-                    className={cn(
-                      "flex h-8 w-8 shrink-0 items-center justify-center rounded-full border transition-colors",
-                      isOpen
-                        ? "border-brand-orange bg-brand-orange-soft text-brand-orange"
-                        : "border-border-soft bg-white text-brand-orange"
-                    )}
+        {faqs.length === 0 ? (
+          <div className="rounded-2xl border border-dashed border-border-soft bg-surface-soft/50 py-10 px-6 text-center text-sm text-ink-muted">
+            {locale === "id"
+              ? "Belum ada FAQ. Tambahkan melalui Dashboard Admin."
+              : "No FAQs yet. Add them via the Admin Dashboard."}
+          </div>
+        ) : (
+          <div className="divide-y divide-border-soft border-t border-b border-border-soft">
+            {faqs.map((faq, idx) => {
+              const isOpen = openFaq === idx;
+              return (
+                <div key={`${faq.question.id}-${idx}`} className="py-5">
+                  <button
+                    type="button"
+                    onClick={() => setOpenFaq(isOpen ? null : idx)}
+                    className="flex w-full items-center justify-between gap-4 text-left cursor-pointer group"
                   >
-                    <Plus className="h-4 w-4" />
-                  </motion.span>
-                </button>
-                <AnimatePresence initial={false}>
-                  {isOpen && (
-                    <motion.div
-                      initial={{ height: 0, opacity: 0 }}
-                      animate={{ height: "auto", opacity: 1 }}
-                      exit={{ height: 0, opacity: 0 }}
-                      transition={{ duration: 0.25, ease: EASE_HUMANIST }}
-                      className="overflow-hidden"
+                    <span className="text-sm md:text-[15px] font-medium text-ink group-hover:text-brand-orange transition-colors">
+                      {faq.question[locale]}
+                    </span>
+                    <motion.span
+                      animate={{ rotate: isOpen ? 45 : 0 }}
+                      transition={{ type: "spring", stiffness: 360, damping: 24 }}
+                      className={cn(
+                        "flex h-8 w-8 shrink-0 items-center justify-center rounded-full border transition-colors",
+                        isOpen
+                          ? "border-brand-orange bg-brand-orange-soft text-brand-orange"
+                          : "border-border-soft bg-white text-brand-orange"
+                      )}
                     >
-                      <p className="pt-3 pr-10 text-sm leading-[1.65] text-ink-muted">
-                        {faq.answer[locale]}
-                      </p>
-                    </motion.div>
-                  )}
-                </AnimatePresence>
-              </div>
-            );
-          })}
-        </div>
+                      <Plus className="h-4 w-4" />
+                    </motion.span>
+                  </button>
+                  <AnimatePresence initial={false}>
+                    {isOpen && (
+                      <motion.div
+                        initial={{ height: 0, opacity: 0 }}
+                        animate={{ height: "auto", opacity: 1 }}
+                        exit={{ height: 0, opacity: 0 }}
+                        transition={{ duration: 0.25, ease: EASE_HUMANIST }}
+                        className="overflow-hidden"
+                      >
+                        <p className="pt-3 pr-10 text-sm leading-[1.65] text-ink-muted">
+                          {faq.answer[locale]}
+                        </p>
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
+                </div>
+              );
+            })}
+          </div>
+        )}
       </section>
     </main>
   );

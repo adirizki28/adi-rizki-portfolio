@@ -103,12 +103,12 @@ export function CaseStudyContent({
             }}
           >
             {project.image ? (
-              <div className="relative w-full min-h-[260px] sm:min-h-[420px] md:min-h-[520px]">
+              <div className="relative aspect-[4/3] w-full">
                 <Image
                   src={project.image}
                   alt={project.title[locale]}
                   fill
-                  className="object-contain p-4 md:p-8"
+                  className="object-cover object-center"
                 />
               </div>
             ) : (
@@ -192,7 +192,7 @@ export function CaseStudyContent({
                 >
                   <Card className="p-4 md:p-5 group-hover:border-brand-orange/35 group-hover:shadow-md flex flex-col sm:flex-row items-stretch sm:items-center gap-5">
                     <div
-                      className="relative h-32 w-full sm:w-52 shrink-0 overflow-hidden rounded-xl border"
+                      className="relative aspect-[4/3] w-full sm:w-52 shrink-0 overflow-hidden rounded-xl border"
                       style={{
                         backgroundColor: other.thumbBg,
                         borderColor: other.thumbBorder,
@@ -203,7 +203,7 @@ export function CaseStudyContent({
                           src={other.image}
                           alt={other.title[locale]}
                           fill
-                          className="object-cover object-top transition-transform duration-500 ease-out group-hover:scale-105"
+                          className="object-cover object-center transition-transform duration-500 ease-out group-hover:scale-105"
                         />
                       ) : (
                         <div className="flex h-full w-full items-center justify-center p-3 text-center">

@@ -170,3 +170,29 @@ values
   ('id', 'CV_ATS_ID.pdf', '/cv/CV_ATS_ID.pdf'),
   ('en', 'CV_ATS_EN.pdf', '/cv/CV_ATS_EN.pdf')
 on conflict (locale) do nothing;
+
+-- 8. Storage Bucket for 4:3 Dribbble Project Thumbnails
+insert into storage.buckets (id, name, public)
+values ('portfolio-thumbnails', 'portfolio-thumbnails', true)
+on conflict (id) do nothing;
+
+drop policy if exists "Public can view portfolio thumbnails" on storage.objects;
+create policy "Public can view portfolio thumbnails"
+  on storage.objects for select
+  using (bucket_id = 'portfolio-thumbnails');
+
+drop policy if exists "Admin can upload portfolio thumbnails" on storage.objects;
+create policy "Admin can upload portfolio thumbnails"
+  on storage.objects for insert to authenticated
+  with check (bucket_id = 'portfolio-thumbnails');
+
+drop policy if exists "Admin can update portfolio thumbnails" on storage.objects;
+create policy "Admin can update portfolio thumbnails"
+  on storage.objects for update to authenticated
+  using (bucket_id = 'portfolio-thumbnails');
+
+drop policy if exists "Admin can delete portfolio thumbnails" on storage.objects;
+create policy "Admin can delete portfolio thumbnails"
+  on storage.objects for delete to authenticated
+  using (bucket_id = 'portfolio-thumbnails');
+

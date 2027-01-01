@@ -2,13 +2,22 @@ import { Navbar } from "@/components/navbar";
 import { HomeContent } from "@/components/home-content";
 import { Footer } from "@/components/footer";
 import { SectionDots } from "@/components/section-dots";
+import { fetchPublicPortfolioData } from "@/lib/supabase/portfolio-queries";
 
-export default function HomePage() {
+export const dynamic = "force-dynamic";
+
+export default async function HomePage() {
+  const { projects, experiences, faqs } = await fetchPublicPortfolioData();
+
   return (
     <div className="min-h-screen bg-white">
       <Navbar />
       <SectionDots />
-      <HomeContent />
+      <HomeContent
+        projects={projects}
+        experiences={experiences}
+        faqs={faqs}
+      />
       <Footer />
     </div>
   );

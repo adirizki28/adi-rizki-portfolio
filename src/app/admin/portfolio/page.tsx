@@ -12,6 +12,9 @@ import {
   ExternalLink,
   Download,
   Loader2,
+  Upload,
+  Image as ImageIcon,
+  Link2,
 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { AdminShell } from "@/components/admin/admin-shell";
@@ -31,6 +34,7 @@ interface CmsProject {
   category_en: string;
   summary_id: string;
   accent_bg: string;
+  thumbnail_url: string | null;
   featured: boolean;
   published: boolean;
 }
@@ -83,6 +87,8 @@ function AdminPortfolioInner() {
   const [fSub, setFSub] = useState("");
   const [fExtra, setFExtra] = useState("");
   const [fBody, setFBody] = useState("");
+  const [fThumbUrl, setFThumbUrl] = useState("");
+  const [uploadingThumb, setUploadingThumb] = useState(false);
 
   const closeModal = useCallback(() => setModalOpen(false), []);
   const modalRef = useModalLock(modalOpen, closeModal);
@@ -143,7 +149,68 @@ function AdminPortfolioInner() {
     setFSub("");
     setFExtra("");
     setFBody("");
+    setFThumbUrl("");
     setModalOpen(true);
+  }
+
+  async function handleThumbnailUpload(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+
+    if (!file.type.startsWith("image/")) {
+      notify("File harus berupa gambar (PNG, JPG, WebP).", "error");
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      notify("Ukuran thumbnail maksimal 5 MB.", "error");
+      return;
+    }
+
+    const supabase = createClient();
+    if (!supabase) return notify("Supabase belum dikonfigurasi.", "error");
+
+    setUploadingThumb(true);
+    try {
+      const ext = file.name.split(".").pop()?.toLowerCase() || "png";
+      const safeBase = (fTitle || "project")
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-|-$/g, "")
+        .slice(0, 40) || "project";
+      const filePath = `projects/${safeBase}-${Date.now()}.${ext}`;
+
+      const { error: uploadError } = await supabase.storage
+        .from("portfolio-thumbnails")
+        .upload(filePath, file, {
+          cacheControl: "3600",
+          upsert: false,
+          contentType: file.type,
+        });
+
+      if (uploadError) {
+        if (uploadError.message.toLowerCase().includes("bucket")) {
+          notify(
+            "Bucket 'portfolio-thumbnails' belum dibuat. Jalankan blok SQL Storage di bagian bawah supabase/schema.sql.",
+            "error"
+          );
+        } else {
+          notify(`Gagal upload thumbnail: ${uploadError.message}`, "error");
+        }
+        return;
+      }
+
+      const { data } = supabase.storage
+        .from("portfolio-thumbnails")
+        .getPublicUrl(filePath);
+
+      setFThumbUrl(data.publicUrl);
+      notify("Thumbnail 4:3 berhasil diupload!");
+    } catch {
+      notify("Terjadi kesalahan saat mengupload thumbnail.", "error");
+    } finally {
+      setUploadingThumb(false);
+    }
   }
 
   async function handleSaveModal(e: React.FormEvent) {
@@ -152,10 +219,19 @@ function AdminPortfolioInner() {
     if (!supabase) return notify("Supabase belum dikonfigurasi.", "error");
 
     if (tab === "projects") {
+      const thumbValue = fThumbUrl.trim() || null;
       if (editingId) {
         const { error } = await supabase
           .from("projects")
-          .update({ title_id: fTitle, title_en: fTitle, category_id: fSub, category_en: fSub, summary_id: fBody, summary_en: fBody })
+          .update({
+            title_id: fTitle,
+            title_en: fTitle,
+            category_id: fSub,
+            category_en: fSub,
+            summary_id: fBody,
+            summary_en: fBody,
+            thumbnail_url: thumbValue,
+          })
           .eq("id", editingId);
         if (error) return notify(error.message, "error");
         notify(`Proyek "${fTitle}" diperbarui.`);
@@ -179,6 +255,7 @@ function AdminPortfolioInner() {
             process_en: "-",
             result_id: "-",
             result_en: "-",
+            thumbnail_url: thumbValue,
             featured: false,
             published: true,
           },
@@ -320,9 +397,19 @@ function AdminPortfolioInner() {
                 >
                   <div className="flex items-center gap-3.5 min-w-0">
                     <div
-                      className="h-10 w-16 shrink-0 rounded-lg border border-border-soft"
+                      className="relative w-20 aspect-[4/3] shrink-0 overflow-hidden rounded-lg border border-border-soft flex items-center justify-center"
                       style={{ backgroundColor: p.accent_bg || "#F7F7F5" }}
-                    />
+                    >
+                      {p.thumbnail_url ? (
+                        <img
+                          src={p.thumbnail_url}
+                          alt={p.title_id}
+                          className="h-full w-full object-cover object-center"
+                        />
+                      ) : (
+                        <ImageIcon className="h-4 w-4 text-ink-subtle/70" />
+                      )}
+                    </div>
                     <div className="min-w-0">
                       <p className="truncate text-sm font-semibold text-ink">{p.title_id}</p>
                       <p className="truncate text-[11px] text-ink-subtle">{p.category_id}</p>
@@ -359,6 +446,7 @@ function AdminPortfolioInner() {
                         setFTitle(p.title_id);
                         setFSub(p.category_id);
                         setFBody(p.summary_id || "");
+                        setFThumbUrl(p.thumbnail_url || "");
                         setModalOpen(true);
                       }}
                       className="inline-flex items-center gap-1 rounded-lg border border-border-soft bg-white px-2.5 py-1 text-[11px] font-medium text-ink hover:bg-surface-soft cursor-pointer"
@@ -634,6 +722,94 @@ function AdminPortfolioInner() {
                   />
                 </div>
 
+                {tab === "projects" && (
+                  <div className="space-y-2.5 pt-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <label className="text-[11px] font-semibold text-ink-muted">
+                        Thumbnail Proyek (Rasio Dribbble 4:3)
+                      </label>
+                      <span className="text-[10px] text-ink-subtle">
+                        Ideal 1600×1200 / 800×600 • Maks 5 MB
+                      </span>
+                    </div>
+
+                    <div className="relative aspect-[4/3] w-full overflow-hidden rounded-xl border border-dashed border-border-soft bg-surface-soft">
+                      {fThumbUrl ? (
+                        <>
+                          <img
+                            src={fThumbUrl}
+                            alt="Preview thumbnail 4:3"
+                            className="h-full w-full object-cover object-center"
+                          />
+                          <div className="absolute inset-x-0 bottom-0 flex items-center justify-between gap-2 bg-gradient-to-t from-ink/65 to-transparent p-3">
+                            <label className="inline-flex items-center gap-1.5 rounded-lg bg-white px-3 py-1.5 text-[11px] font-semibold text-ink hover:bg-surface-soft cursor-pointer">
+                              {uploadingThumb ? (
+                                <Loader2 className="h-3.5 w-3.5 animate-spin text-brand-orange" />
+                              ) : (
+                                <Upload className="h-3.5 w-3.5" />
+                              )}
+                              {uploadingThumb ? "Mengupload..." : "Ganti Gambar"}
+                              <input
+                                type="file"
+                                accept="image/png,image/jpeg,image/webp,image/gif"
+                                onChange={handleThumbnailUpload}
+                                disabled={uploadingThumb}
+                                className="sr-only"
+                              />
+                            </label>
+                            <button
+                              type="button"
+                              onClick={() => setFThumbUrl("")}
+                              className="inline-flex items-center gap-1 rounded-lg bg-white/95 px-2.5 py-1.5 text-[11px] font-semibold text-red-600 hover:bg-red-50 cursor-pointer"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                              Hapus
+                            </button>
+                          </div>
+                        </>
+                      ) : (
+                        <label className="flex h-full w-full flex-col items-center justify-center gap-2 p-6 text-center cursor-pointer hover:bg-surface-alt/60 transition-colors">
+                          <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-border-soft bg-white text-brand-orange">
+                            {uploadingThumb ? (
+                              <Loader2 className="h-5 w-5 animate-spin" />
+                            ) : (
+                              <Upload className="h-5 w-5" />
+                            )}
+                          </div>
+                          <div className="space-y-0.5">
+                            <p className="text-xs font-semibold text-ink">
+                              {uploadingThumb
+                                ? "Mengupload ke Supabase Storage..."
+                                : "Klik untuk upload thumbnail 4:3"}
+                            </p>
+                            <p className="text-[11px] text-ink-subtle">
+                              PNG, JPG, atau WebP • Langsung pas untuk kartu Dribbble &amp; web
+                            </p>
+                          </div>
+                          <input
+                            type="file"
+                            accept="image/png,image/jpeg,image/webp,image/gif"
+                            onChange={handleThumbnailUpload}
+                            disabled={uploadingThumb}
+                            className="sr-only"
+                          />
+                        </label>
+                      )}
+                    </div>
+
+                    <div className="relative">
+                      <Link2 className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-subtle" />
+                      <input
+                        type="text"
+                        value={fThumbUrl}
+                        onChange={(e) => setFThumbUrl(e.target.value)}
+                        placeholder="Atau tempel URL gambar / path lokal (contoh: /images/bms-wifi.png)"
+                        className="h-9 w-full rounded-lg border border-border-soft bg-surface-soft pl-8 pr-3 text-[11px] text-ink focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-orange/25"
+                      />
+                    </div>
+                  </div>
+                )}
+
                 <div className="flex justify-end gap-2 pt-3 border-t border-border-soft">
                   <button
                     type="button"
@@ -644,7 +820,8 @@ function AdminPortfolioInner() {
                   </button>
                   <button
                     type="submit"
-                    className="rounded-lg bg-ink px-5 py-2 text-xs font-semibold text-white hover:opacity-90 cursor-pointer"
+                    disabled={uploadingThumb}
+                    className="rounded-lg bg-ink px-5 py-2 text-xs font-semibold text-white hover:opacity-90 disabled:opacity-60 cursor-pointer"
                   >
                     Simpan ke Supabase
                   </button>

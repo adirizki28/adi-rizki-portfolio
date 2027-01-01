@@ -40,7 +40,7 @@ function StackingCard({
         <Link href={`/projects/${project.slug}`} className="block group">
           <Card className="p-4 md:p-6 bg-white border-border-soft shadow-[0_-6px_28px_rgba(31,30,28,0.06)] group-hover:border-brand-orange/40 group-hover:shadow-[0_12px_32px_rgba(31,30,28,0.1)] flex flex-col md:flex-row items-stretch md:items-center gap-5 md:gap-8 transition-shadow">
             <div
-              className="relative h-44 md:h-48 w-full md:w-[290px] shrink-0 overflow-hidden rounded-[14px] border"
+              className="relative aspect-[4/3] w-full md:w-[290px] shrink-0 overflow-hidden rounded-[14px] border"
               style={{
                 backgroundColor: project.thumbBg,
                 borderColor: project.thumbBorder,
@@ -51,7 +51,7 @@ function StackingCard({
                   src={project.image}
                   alt={project.title[locale]}
                   fill
-                  className="object-cover object-top transition-transform duration-500 ease-out group-hover:scale-105"
+                  className="object-cover object-center transition-transform duration-500 ease-out group-hover:scale-105"
                 />
               ) : (
                 <div className="flex h-full w-full items-center justify-center p-4 text-center">

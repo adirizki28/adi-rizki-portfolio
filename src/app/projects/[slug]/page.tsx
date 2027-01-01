@@ -2,11 +2,9 @@ import { notFound } from "next/navigation";
 import { Navbar } from "@/components/navbar";
 import { CaseStudyContent } from "@/components/case-study-content";
 import { Footer } from "@/components/footer";
-import { projectsData } from "@/data/portfolio";
+import { fetchProjectBySlug } from "@/lib/supabase/portfolio-queries";
 
-export function generateStaticParams() {
-  return projectsData.map((p) => ({ slug: p.slug }));
-}
+export const dynamic = "force-dynamic";
 
 export default async function ProjectDetailPage({
   params,
@@ -14,12 +12,8 @@ export default async function ProjectDetailPage({
   params: Promise<{ slug: string }>;
 }) {
   const { slug } = await params;
-  const project = projectsData.find((p) => p.slug === slug);
+  const { project, otherProjects } = await fetchProjectBySlug(slug);
   if (!project) notFound();
-
-  const otherProjects = projectsData
-    .filter((p) => p.slug !== slug)
-    .slice(0, 2);
 
   return (
     <div className="min-h-screen bg-white">

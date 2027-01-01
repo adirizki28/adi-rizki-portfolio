@@ -1,6 +1,7 @@
 "use client";
 
 import React, { createContext, useContext, useState } from "react";
+import { MotionConfig } from "framer-motion";
 import type { Locale } from "@/data/portfolio";
 
 interface LanguageContextValue {
@@ -16,9 +17,11 @@ const LanguageContext = createContext<LanguageContextValue>({
 export function LanguageProvider({ children }: { children: React.ReactNode }) {
   const [locale, setLocale] = useState<Locale>("id");
   return (
-    <LanguageContext.Provider value={{ locale, setLocale }}>
-      {children}
-    </LanguageContext.Provider>
+    <MotionConfig reducedMotion="user">
+      <LanguageContext.Provider value={{ locale, setLocale }}>
+        {children}
+      </LanguageContext.Provider>
+    </MotionConfig>
   );
 }
 

@@ -196,3 +196,38 @@ create policy "Admin can delete portfolio thumbnails"
   on storage.objects for delete to authenticated
   using (bucket_id = 'portfolio-thumbnails');
 
+-- 9. Design Explorations (Internship & Daily UI Shots, 4:3 Dribbble Ratio)
+create table if not exists public.explorations (
+  id uuid primary key default gen_random_uuid(),
+  sort_order int not null default 0,
+  published boolean not null default true,
+  title_id text not null,
+  title_en text not null,
+  category_id text not null default 'Mobile App UI',
+  category_en text not null default 'Mobile App UI',
+  caption_id text not null default '',
+  caption_en text not null default '',
+  image_url text not null,
+  external_url text not null default '',
+  created_at timestamptz not null default now()
+);
+
+alter table public.explorations enable row level security;
+
+drop policy if exists "Public can read published explorations" on public.explorations;
+create policy "Public can read published explorations"
+  on public.explorations for select using (published = true);
+
+drop policy if exists "Admin full access explorations" on public.explorations;
+create policy "Admin full access explorations"
+  on public.explorations for all to authenticated using (true) with check (true);
+
+-- Optional seed data for initial 3 internship exploration shots (safe to re-run)
+insert into public.explorations (sort_order, published, title_id, title_en, category_id, category_en, caption_id, caption_en, image_url)
+select * from (
+  values
+    (1, true, 'Arrowgenz — Fashion E-Commerce App', 'Arrowgenz — Fashion E-Commerce App', 'Mobile App UI', 'Mobile App UI', 'Eksplorasi UI aplikasi belanja fashion saat magang: katalog, detail produk, dan alur keranjang.', 'Internship exploration for a fashion shopping app: catalog, product detail, and cart flow.', '/images/explorations/arrowgenz-ecommerce.png'),
+    (2, true, 'Smart Home — Control & Component Kit', 'Smart Home — Control & Component Kit', 'Design System & UI', 'Design System & UI', 'Eksplorasi dashboard smart home lengkap dengan kartu perangkat, kontrol lampu, dan komponen reusable.', 'Smart home control dashboard exploration featuring device cards, lighting controls, and reusable components.', '/images/explorations/smart-home-ui.png'),
+    (3, true, 'PeCar — Super App & Ride-Hailing', 'PeCar — Super App & Ride-Hailing', 'Mobile App UI', 'Mobile App UI', 'Eksplorasi super app layanan makanan & transportasi lengkap dengan filter pencarian dan peta driver.', 'Super app exploration for food and ride-hailing with search filters and live driver map view.', '/images/explorations/pecar-superapp.png')
+) as seed(sort_order, published, title_id, title_en, category_id, category_en, caption_id, caption_en, image_url)
+where not exists (select 1 from public.explorations limit 1);

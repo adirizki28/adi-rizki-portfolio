@@ -3,6 +3,7 @@ import type {
   ProjectItem,
   ExperienceItem,
   FaqItem,
+  ExplorationItem,
 } from "@/data/portfolio";
 
 export function mapProjectRow(row: Record<string, unknown>): ProjectItem {
@@ -57,13 +58,14 @@ export async function fetchPublicPortfolioData(): Promise<{
   projects: ProjectItem[];
   experiences: ExperienceItem[];
   faqs: FaqItem[];
+  explorations: ExplorationItem[];
 }> {
   const supabase = createServerSupabase();
   if (!supabase) {
-    return { projects: [], experiences: [], faqs: [] };
+    return { projects: [], experiences: [], faqs: [], explorations: [] };
   }
 
-  const [pRes, eRes, fRes] = await Promise.all([
+  const [pRes, eRes, fRes, xRes] = await Promise.all([
     supabase
       .from("projects")
       .select("*")
@@ -78,6 +80,12 @@ export async function fetchPublicPortfolioData(): Promise<{
     supabase
       .from("faqs")
       .select("*")
+      .order("sort_order", { ascending: true })
+      .order("created_at", { ascending: false }),
+    supabase
+      .from("explorations")
+      .select("*")
+      .eq("published", true)
       .order("sort_order", { ascending: true })
       .order("created_at", { ascending: false }),
   ]);
@@ -120,7 +128,28 @@ export async function fetchPublicPortfolioData(): Promise<{
         }))
       : [];
 
-  return { projects, experiences, faqs };
+  const explorations: ExplorationItem[] =
+    !xRes.error && xRes.data
+      ? xRes.data.map((r) => ({
+          id: String(r.id),
+          title: {
+            id: String(r.title_id || ""),
+            en: String(r.title_en || r.title_id || ""),
+          },
+          category: {
+            id: String(r.category_id || "UI Exploration"),
+            en: String(r.category_en || r.category_id || "UI Exploration"),
+          },
+          caption: {
+            id: String(r.caption_id || ""),
+            en: String(r.caption_en || r.caption_id || ""),
+          },
+          imageUrl: String(r.image_url || ""),
+          externalUrl: r.external_url ? String(r.external_url) : undefined,
+        }))
+      : [];
+
+  return { projects, experiences, faqs, explorations };
 }
 
 export async function fetchProjectBySlug(slug: string): Promise<{

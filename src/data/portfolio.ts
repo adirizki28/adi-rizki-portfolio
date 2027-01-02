@@ -39,6 +39,15 @@ export interface FaqItem {
   answer: Record<Locale, string>;
 }
 
+export interface ExplorationItem {
+  id: string;
+  title: Record<Locale, string>;
+  category: Record<Locale, string>;
+  caption: Record<Locale, string>;
+  imageUrl: string;
+  externalUrl?: string;
+}
+
 export const skillsList: string[] = [
   "UI Design",
   "UX Design",

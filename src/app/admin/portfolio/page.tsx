@@ -23,7 +23,7 @@ import { useModalLock } from "@/components/admin/use-modal-lock";
 import { createClient } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
 
-type CmsTab = "projects" | "experiences" | "faqs" | "cv";
+type CmsTab = "projects" | "explorations" | "experiences" | "faqs" | "cv";
 
 interface CmsProject {
   id: string;
@@ -45,6 +45,17 @@ interface CmsProject {
   accent_bg: string;
   thumbnail_url: string | null;
   featured: boolean;
+  published: boolean;
+}
+
+interface CmsExploration {
+  id: string;
+  title_id: string;
+  title_en: string;
+  category_id: string;
+  caption_id: string;
+  image_url: string;
+  external_url: string;
   published: boolean;
 }
 
@@ -76,7 +87,7 @@ function AdminPortfolioInner() {
   const urlTab = searchParams.get("tab") as CmsTab | null;
 
   const [tab, setTab] = useState<CmsTab>(() =>
-    urlTab && ["projects", "experiences", "faqs", "cv"].includes(urlTab)
+    urlTab && ["projects", "explorations", "experiences", "faqs", "cv"].includes(urlTab)
       ? urlTab
       : "projects"
   );
@@ -85,6 +96,7 @@ function AdminPortfolioInner() {
   const [toast, setToast] = useState<ToastMessage | null>(null);
 
   const [projects, setProjects] = useState<CmsProject[]>([]);
+  const [explorations, setExplorations] = useState<CmsExploration[]>([]);
   const [experiences, setExperiences] = useState<CmsExperience[]>([]);
   const [faqs, setFaqs] = useState<CmsFaq[]>([]);
   const [cvFiles, setCvFiles] = useState<RealCvFile[]>([]);
@@ -120,7 +132,7 @@ function AdminPortfolioInner() {
 
   // Keep tab synced with sidebar query param (?tab=cv)
   useEffect(() => {
-    if (urlTab && ["projects", "experiences", "faqs", "cv"].includes(urlTab)) {
+    if (urlTab && ["projects", "explorations", "experiences", "faqs", "cv"].includes(urlTab)) {
       setTab(urlTab);
     } else if (!urlTab) {
       setTab("projects");
@@ -148,12 +160,14 @@ function AdminPortfolioInner() {
 
     const supabase = createClient();
     if (supabase) {
-      const [pRes, eRes, fRes] = await Promise.all([
+      const [pRes, xRes, eRes, fRes] = await Promise.all([
         supabase.from("projects").select("*").order("sort_order", { ascending: true }),
+        supabase.from("explorations").select("*").order("sort_order", { ascending: true }).order("created_at", { ascending: false }),
         supabase.from("experiences").select("*").order("sort_order", { ascending: true }),
         supabase.from("faqs").select("*").order("sort_order", { ascending: true }),
       ]);
       if (!pRes.error && pRes.data) setProjects(pRes.data as CmsProject[]);
+      if (!xRes.error && xRes.data) setExplorations(xRes.data as CmsExploration[]);
       if (!eRes.error && eRes.data) setExperiences(eRes.data as CmsExperience[]);
       if (!fRes.error && fRes.data) setFaqs(fRes.data as CmsFaq[]);
     }
@@ -305,6 +319,34 @@ function AdminPortfolioInner() {
         if (error) return notify(error.message, "error");
         notify(`Proyek "${fTitle}" disimpan ke Supabase.`);
       }
+    } else if (tab === "explorations") {
+      if (!fThumbUrl.trim()) {
+        return notify("Upload atau masukkan URL gambar eksplorasi 4:3 terlebih dahulu.", "error");
+      }
+      const expPayload = {
+        title_id: fTitle.trim(),
+        title_en: fTitle.trim(),
+        category_id: fSub.trim() || "Mobile App UI",
+        category_en: fSub.trim() || "Mobile App UI",
+        caption_id: fBody.trim(),
+        caption_en: fBody.trim(),
+        image_url: fThumbUrl.trim(),
+        external_url: fExtra.trim(),
+      };
+      if (editingId) {
+        const { error } = await supabase
+          .from("explorations")
+          .update(expPayload)
+          .eq("id", editingId);
+        if (error) return notify(error.message, "error");
+        notify(`Eksplorasi "${fTitle}" diperbarui.`);
+      } else {
+        const { error } = await supabase
+          .from("explorations")
+          .insert([{ ...expPayload, published: true }]);
+        if (error) return notify(error.message, "error");
+        notify(`Eksplorasi "${fTitle}" disimpan ke Supabase.`);
+      }
     } else if (tab === "experiences") {
       if (editingId) {
         const { error } = await supabase
@@ -351,7 +393,18 @@ function AdminPortfolioInner() {
     loadAll();
   }
 
-  async function deleteRecord(table: "projects" | "experiences" | "faqs", id: string) {
+  async function toggleExplorationPublished(id: string, current: boolean) {
+    const supabase = createClient();
+    if (!supabase) return;
+    const { error } = await supabase
+      .from("explorations")
+      .update({ published: !current })
+      .eq("id", id);
+    if (error) return notify(error.message, "error");
+    loadAll();
+  }
+
+  async function deleteRecord(table: "projects" | "explorations" | "experiences" | "faqs", id: string) {
     const supabase = createClient();
     if (!supabase) return;
     const { error } = await supabase.from(table).delete().eq("id", id);
@@ -362,6 +415,9 @@ function AdminPortfolioInner() {
 
   const visibleProjects = projects.filter((p) =>
     `${p.title_id} ${p.category_id}`.toLowerCase().includes(search.toLowerCase())
+  );
+  const visibleExplorations = explorations.filter((x) =>
+    `${x.title_id} ${x.category_id}`.toLowerCase().includes(search.toLowerCase())
   );
 
   return (
@@ -387,9 +443,11 @@ function AdminPortfolioInner() {
               <Plus className="h-3.5 w-3.5" />
               {tab === "projects"
                 ? "Tambah Proyek"
-                : tab === "experiences"
-                  ? "Tambah Pengalaman"
-                  : "Tambah FAQ"}
+                : tab === "explorations"
+                  ? "Tambah Eksplorasi"
+                  : tab === "experiences"
+                    ? "Tambah Pengalaman"
+                    : "Tambah FAQ"}
             </button>
           )}
         </div>
@@ -399,6 +457,7 @@ function AdminPortfolioInner() {
           {(
             [
               ["projects", `Proyek (${projects.length})`],
+              ["explorations", `Eksplorasi (${explorations.length})`],
               ["experiences", `Pengalaman (${experiences.length})`],
               ["faqs", `FAQ (${faqs.length})`],
               ["cv", `File CV ATS (${cvFiles.length})`],
@@ -528,6 +587,87 @@ function AdminPortfolioInner() {
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                     </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )
+        ) : tab === "explorations" ? (
+          visibleExplorations.length === 0 ? (
+            <div className="rounded-xl border border-dashed border-border-soft bg-surface-soft/50 py-14 px-6 text-center text-xs text-ink-muted space-y-1">
+              <p>
+                Belum ada desain eksplorasi di tabel <code className="font-semibold">explorations</code> Supabase.
+              </p>
+              <p className="text-[11px] text-ink-subtle">
+                Klik <strong>Tambah Eksplorasi</strong> atau jalankan blok SQL bagian bawah <code>supabase/schema.sql</code> untuk mengisi 3 karya magang awal.
+              </p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+              {visibleExplorations.map((item) => (
+                <div
+                  key={item.id}
+                  className="rounded-xl border border-border-soft bg-white p-2.5 flex flex-col gap-3"
+                >
+                  <div className="relative aspect-[4/3] w-full overflow-hidden rounded-lg border border-border-soft bg-surface-soft">
+                    {item.image_url ? (
+                      <img
+                        src={item.image_url}
+                        alt={item.title_id}
+                        className="h-full w-full object-cover object-center"
+                      />
+                    ) : (
+                      <div className="flex h-full w-full items-center justify-center">
+                        <ImageIcon className="h-5 w-5 text-ink-subtle/70" />
+                      </div>
+                    )}
+                  </div>
+                  <div className="px-1 space-y-1 flex-1">
+                    <p className="text-[10.5px] font-semibold text-brand-orange">
+                      {item.category_id}
+                    </p>
+                    <p className="truncate text-sm font-bold text-ink">{item.title_id}</p>
+                    {item.caption_id && (
+                      <p className="text-[11px] text-ink-muted line-clamp-2">{item.caption_id}</p>
+                    )}
+                  </div>
+                  <div className="flex items-center justify-between gap-2 px-1 pt-2 border-t border-border-soft/70">
+                    <button
+                      type="button"
+                      onClick={() => toggleExplorationPublished(item.id, item.published)}
+                      className={cn(
+                        "rounded-full px-2.5 py-1 text-[10.5px] font-semibold cursor-pointer",
+                        item.published ? "bg-[#ECF8F2] text-[#1E8458]" : "bg-surface-soft text-ink-subtle"
+                      )}
+                    >
+                      {item.published ? "Published" : "Draft"}
+                    </button>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingId(item.id);
+                          setFTitle(item.title_id);
+                          setFSub(item.category_id);
+                          setFExtra(item.external_url || "");
+                          setFBody(item.caption_id || "");
+                          setFThumbUrl(item.image_url || "");
+                          setModalOpen(true);
+                        }}
+                        className="inline-flex items-center gap-1 rounded-lg border border-border-soft bg-white px-2.5 py-1 text-[11px] font-medium text-ink hover:bg-surface-soft cursor-pointer"
+                      >
+                        <Edit3 className="h-3 w-3" />
+                        Edit
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => deleteRecord("explorations", item.id)}
+                        className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-ink-subtle hover:bg-red-50 hover:text-red-600 cursor-pointer"
+                        aria-label="Delete"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
                   </div>
                 </div>
               ))}
@@ -712,9 +852,11 @@ function AdminPortfolioInner() {
                   {editingId ? "Edit" : "Tambah"}{" "}
                   {tab === "projects"
                     ? "Proyek"
-                    : tab === "experiences"
-                      ? "Pengalaman"
-                      : "FAQ"}
+                    : tab === "explorations"
+                      ? "Eksplorasi"
+                      : tab === "experiences"
+                        ? "Pengalaman"
+                        : "FAQ"}
                 </h2>
                 <button
                   type="button"
@@ -876,14 +1018,21 @@ function AdminPortfolioInner() {
                       <label className="text-[11px] font-semibold text-ink-muted">
                         {tab === "projects"
                           ? "Judul Proyek"
-                          : tab === "experiences"
-                            ? "Nama Perusahaan"
-                            : "Pertanyaan"}
+                          : tab === "explorations"
+                            ? "Judul Eksplorasi"
+                            : tab === "experiences"
+                              ? "Nama Perusahaan"
+                              : "Pertanyaan"}
                       </label>
                       <input
                         required
                         value={fTitle}
                         onChange={(e) => setFTitle(e.target.value)}
+                        placeholder={
+                          tab === "explorations"
+                            ? "Contoh: Arrowgenz — Fashion E-Commerce App"
+                            : undefined
+                        }
                         className="h-10 w-full rounded-lg border border-border-soft bg-surface-soft px-3 text-xs text-ink focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-orange/25"
                       />
                     </div>
@@ -891,12 +1040,19 @@ function AdminPortfolioInner() {
                     {tab !== "faqs" && (
                       <div className="space-y-1">
                         <label className="text-[11px] font-semibold text-ink-muted">
-                          {tab === "projects" ? "Kategori" : "Posisi / Role"}
+                          {tab === "projects" || tab === "explorations"
+                            ? "Kategori"
+                            : "Posisi / Role"}
                         </label>
                         <input
                           required
                           value={fSub}
                           onChange={(e) => setFSub(e.target.value)}
+                          placeholder={
+                            tab === "explorations"
+                              ? "Contoh: Mobile App UI / Design System"
+                              : undefined
+                          }
                           className="h-10 w-full rounded-lg border border-border-soft bg-surface-soft px-3 text-xs text-ink focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-orange/25"
                         />
                       </div>
@@ -917,28 +1073,52 @@ function AdminPortfolioInner() {
                       </div>
                     )}
 
+                    {tab === "explorations" && (
+                      <div className="space-y-1">
+                        <label className="text-[11px] font-semibold text-ink-muted">
+                          Link Dribbble / Figma (opsional)
+                        </label>
+                        <input
+                          type="url"
+                          value={fExtra}
+                          onChange={(e) => setFExtra(e.target.value)}
+                          placeholder="https://dribbble.com/shots/..."
+                          className="h-10 w-full rounded-lg border border-border-soft bg-surface-soft px-3 text-xs text-ink focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-orange/25"
+                        />
+                      </div>
+                    )}
+
                     <div className="space-y-1">
                       <label className="text-[11px] font-semibold text-ink-muted">
                         {tab === "projects"
                           ? "Ringkasan Singkat"
-                          : tab === "experiences"
-                            ? "Deskripsi"
-                            : "Jawaban"}
+                          : tab === "explorations"
+                            ? "Catatan Singkat (opsional)"
+                            : tab === "experiences"
+                              ? "Deskripsi"
+                              : "Jawaban"}
                       </label>
                       <textarea
-                        required
-                        rows={3}
+                        required={tab !== "explorations"}
+                        rows={tab === "explorations" ? 2 : 3}
                         value={fBody}
                         onChange={(e) => setFBody(e.target.value)}
+                        placeholder={
+                          tab === "explorations"
+                            ? "Contoh: Eksplorasi UI saat magang untuk latihan layout & komponen."
+                            : undefined
+                        }
                         className="w-full rounded-lg border border-border-soft bg-surface-soft p-3 text-xs text-ink focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-orange/25 resize-none"
                       />
                     </div>
 
-                    {tab === "projects" && (
+                    {(tab === "projects" || tab === "explorations") && (
                       <div className="space-y-2.5 pt-1">
                         <div className="flex items-center justify-between gap-2">
                           <label className="text-[11px] font-semibold text-ink-muted">
-                            Thumbnail Proyek (Rasio Dribbble 4:3)
+                            {tab === "explorations"
+                              ? "Gambar Eksplorasi (Rasio Dribbble 4:3)"
+                              : "Thumbnail Proyek (Rasio Dribbble 4:3)"}
                           </label>
                           <span className="text-[10px] text-ink-subtle">
                             Ideal 1600×1200 / 800×600 • Maks 5 MB

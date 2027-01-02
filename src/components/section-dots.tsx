@@ -10,6 +10,7 @@ const SECTIONS = [
   { id: "hero", label: { id: "Beranda", en: "Home" } },
   { id: "pendekatan", label: { id: "Pendekatan", en: "Approach" } },
   { id: "karya", label: { id: "Karya", en: "Work" } },
+  { id: "eksplorasi", label: { id: "Eksplorasi", en: "Explorations" } },
   { id: "pengalaman", label: { id: "Pengalaman", en: "Experience" } },
   { id: "faq", label: { id: "FAQ", en: "FAQ" } },
   { id: "kontak", label: { id: "Kontak", en: "Contact" } },

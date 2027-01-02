@@ -7,7 +7,8 @@ import { fetchPublicPortfolioData } from "@/lib/supabase/portfolio-queries";
 export const dynamic = "force-dynamic";
 
 export default async function HomePage() {
-  const { projects, experiences, faqs } = await fetchPublicPortfolioData();
+  const { projects, experiences, faqs, explorations } =
+    await fetchPublicPortfolioData();
 
   return (
     <div className="min-h-screen bg-white">
@@ -17,6 +18,7 @@ export default async function HomePage() {
         projects={projects}
         experiences={experiences}
         faqs={faqs}
+        explorations={explorations}
       />
       <Footer />
     </div>

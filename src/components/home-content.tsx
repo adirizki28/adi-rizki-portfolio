@@ -11,6 +11,7 @@ import { Badge } from "./ui/badge";
 import { Card } from "./ui/card";
 import { logoIpsumClients } from "./logoipsum";
 import { StickyProjectCards } from "./sticky-project-cards";
+import { ExplorationsSection } from "./explorations-section";
 import {
   FadeInUp,
   StaggerGrid,
@@ -23,6 +24,7 @@ import {
   type ProjectItem,
   type ExperienceItem,
   type FaqItem,
+  type ExplorationItem,
 } from "@/data/portfolio";
 import { cn } from "@/lib/utils";
 
@@ -30,10 +32,12 @@ export function HomeContent({
   projects,
   experiences,
   faqs,
+  explorations = [],
 }: {
   projects: ProjectItem[];
   experiences: ExperienceItem[];
   faqs: FaqItem[];
+  explorations?: ExplorationItem[];
 }) {
   const { locale } = useLanguage();
   const [activeStep, setActiveStep] = useState(0);
@@ -398,6 +402,9 @@ export function HomeContent({
           </FadeInUp>
         </div>
       </section>
+
+      {/* 3B. EKSPLORASI DESAIN (Dribbble 4:3 Grid + Lightbox) */}
+      <ExplorationsSection explorations={explorations} locale={locale} />
 
       {/* 4. PENGALAMAN (2-Col Split Cards matching user's Figma edit) */}
       <section

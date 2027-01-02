@@ -231,3 +231,14 @@ select * from (
     (3, true, 'PeCar — Super App & Ride-Hailing', 'PeCar — Super App & Ride-Hailing', 'Mobile App UI', 'Mobile App UI', 'Eksplorasi super app layanan makanan & transportasi lengkap dengan filter pencarian dan peta driver.', 'Super app exploration for food and ride-hailing with search filters and live driver map view.', '/images/explorations/pecar-superapp.png')
 ) as seed(sort_order, published, title_id, title_en, category_id, category_en, caption_id, caption_en, image_url)
 where not exists (select 1 from public.explorations limit 1);
+
+-- 10. Default FAQ Seed Data (Bilingual ID / EN, safe to re-run)
+insert into public.faqs (sort_order, question_id, question_en, answer_id, answer_en)
+select * from (
+  values
+    (1, 'Bagaimana cara Anda memastikan desain mudah diimplementasikan developer?', 'How do you ensure your designs are easy for developers to implement?', 'Karena memahami dasar front-end, saya menyusun file Figma menggunakan variables warna/tipografi, komponen reusable, penamaan layer rapi, dan auto-layout responsif sehingga developer dapat langsung mengikuti spesifikasi tanpa menebak-nebak.', 'With a front-end foundation, I structure Figma files using color/type variables, reusable components, clean naming, and responsive auto-layout so developers can follow exact specs without guesswork.'),
+    (2, 'Apakah seluruh file Figma sudah menerapkan design system dan auto-layout?', 'Do all your Figma files follow design system and auto-layout best practices?', 'Ya. Untuk proyek UI/UX web maupun aplikasi, saya membiasakan membuat komponen inti, state tombol, dan grid auto-layout agar konsistensi tetap terjaga saat ukuran layar berubah.', 'Yes. For web and mobile UI/UX projects, I establish core components, interactive states, and auto-layout grids to maintain consistency across breakpoints.'),
+    (3, 'Apakah Anda tersedia untuk posisi full-time di Sukabumi atau kerja remote?', 'Are you available for full-time roles in Sukabumi or remote work?', 'Ya, saya terbuka untuk peluang kerja penuh waktu di Sukabumi, kolaborasi proyek, maupun kerja remote bersama tim lokal maupun internasional.', 'Yes, I am open to full-time UI/UX roles in Sukabumi, project collaborations, and remote engagements with local or global teams.'),
+    (4, 'Bahasa dan perangkat lunak apa saja yang biasa Anda gunakan?', 'Which languages and tools do you work with regularly?', 'Saya berkomunikasi dalam Bahasa Indonesia dan Bahasa Inggris. Tools utama meliputi Figma (Design System, Variables, Auto-Layout), Adobe Illustrator, Photoshop, serta pemahaman HTML, CSS, Tailwind CSS, dan dasar Next.js.', 'I communicate in Indonesian and English. Core tools include Figma (Design Systems, Variables, Auto-Layout), Adobe Illustrator, Photoshop, plus working knowledge of HTML, CSS, Tailwind CSS, and Next.js basics.')
+) as seed(sort_order, question_id, question_en, answer_id, answer_en)
+where not exists (select 1 from public.faqs limit 1);
